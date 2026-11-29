@@ -1,0 +1,55 @@
+name: CGV independent screen identity proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/cgv-identity-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Compare independently identified screens with stored relay sessions (read-only)
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from collections import defaultdict
+          from moviebara_fallback import read_cinema_snapshot
+          s=json.load(open('state.json'))
+          snapshot=read_cinema_snapshot('0128',datetime.now(timezone.utc))
+          print('SOURCE_UPDATED',snapshot['source_updated_at'])
+          dates=['20261218','20261219','20261220']
+          all_pairs=0
+          confirmed=0
+          for day in dates:
+              primary=s['public_primary_validation']['pages']['0128|'+day]['last_nonempty_rows']
+              groups=defaultdict(list)
+              for r in primary:
+                  if r['movie_code']=='30001790':
+                      groups[r['schedule_id']].append(r)
+              independent=defaultdict(list)
+              for r in snapshot['rows']:
+                  if r['movie_code']=='30001790' and r['play_date']==day:
+                      independent[(r['schedule_id'],r['start_time'])].append(r)
+              for seq,rows in groups.items():
+                  if len(rows)<2:
+                      continue
+                  all_pairs+=1
+                  matches=[independent[(seq,r['start_time'])] for r in rows]
+                  screens=[m[0]['screen'] for m in matches if len(m)==1]
+                  proved=(len(screens)==len(rows) and all(screens) and len(set(screens))==len(rows)
+                          and all(m[0]['total_seats']==r['total_seats'] for r,m in zip(rows,matches)))
+                  confirmed+=int(proved)
+                  print('IDENTITY_PAIR',json.dumps({'date':day,'schedule_id':seq,'times':[r['start_time'] for r in rows],
+                      'seats':[r['total_seats'] for r in rows],'independent_screens':screens,'different_screens_confirmed':proved},ensure_ascii=False))
+          print('IDENTITY_PROOF',json.dumps({'pairs':all_pairs,'confirmed':confirmed}))
+          assert all_pairs==18 and confirmed==all_pairs, 'Independent screen evidence incomplete; do not collapse identities'
+          PY
