@@ -1466,6 +1466,31 @@ def _is_priority_date(target, play_ymd: str) -> bool:
     return str(play_ymd) in _priority_dates_for_target(target)
 
 
+def _ordered_due_pages(theater_code, dates, target_by_id, state):
+    """Priority dates first; otherwise oldest actual primary attempt first.
+
+    When the bounded primary budget runs out, later due dates still use the
+    independent feed. On the next full scan, those unattempted dates get the
+    primary budget first, rather than repeatedly starving at the end.
+    Never schedule additional dates or bypass upstream rate limits.
+    """
+    observations = (state.get("collection_observations") or {}).get("pages") or {}
+
+    def order(item):
+        date, target_ids = item
+        if any(_is_priority_date(target_by_id[tid], date) for tid in target_ids):
+            return (0, 0, date)
+        page = observations.get(f"{theater_code}|{date}") or {}
+        try:
+            attempted = datetime.fromisoformat(str(page.get("last_attempt_at") or "").replace("Z", "+00:00"))
+            age_key = attempted.timestamp() if attempted.tzinfo is not None else float("-inf")
+        except (ValueError, TypeError, OverflowError, OSError):
+            age_key = float("-inf")
+        return (1, age_key, date)
+
+    return sorted(dates.items(), key=order)
+
+
 def _public_api_guard(state):
     guard = state.setdefault(
         "public_api_guard",
@@ -4786,8 +4811,7 @@ def run_checker(force_all: bool = False):
         early_delivery_error = None
         for theater_code, dates in scheduled.items():
             had_priority = False
-            ordered_dates = sorted(dates.items(), key=lambda item: (
-                not any(_is_priority_date(target_by_id[tid], item[0]) for tid in item[1]), item[0]))
+            ordered_dates = _ordered_due_pages(theater_code, dates, target_by_id, state)
             for play_ymd, target_ids in ordered_dates:
                 priority = any(_is_priority_date(target_by_id[tid], play_ymd) for tid in target_ids)
                 if had_priority and not priority:
