@@ -272,6 +272,75 @@ console.log("EMERGENCY_COMPOSITE_ID_TEST PASS: missing sequence, wrong date/site
     await Promise.all(promises.splice(0));
     assert.equal(networkCalls, 2, "next 5-minute slot must dispatch again");
     assert.equal(stored.size < 10, true, "single slot key must not grow forever");
+
+    // The primary dispatch was accepted, but the collector never acknowledged
+    // this slot. The +2min backup must check the actual source without
+    // creating another GitHub dispatch or another same-slot emergency probe.
+    stored.clear();
+    let primaryReads = 0, independentReads = 0;
+    const slot = Math.floor(base / 300000) + 2;
+    Date.now = () => slot * 300000 + 120000;
+    const putTestState = (key, value) => stored.set(key, {
+      value: JSON.stringify(value), updated_at: new Date(Date.now()).toISOString(),
+    });
+    const target = {
+      id: "gap-test", label: "gap test", theater_code: "0128",
+      priority_dates: ["20991218"], movie_aliases: ["gap test"],
+      checked_page_count: 1,
+      priority_session_snapshot_at: new Date(slot * 300000 - 30000).toISOString(),
+    };
+    const status = {
+      last_run_at: target.priority_session_snapshot_at,
+      targets: [target],
+    };
+    putTestState("github_cron_slot_claim_v1", slot);
+    putTestState("status", status);
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("mcp.aka.page")) {
+        primaryReads++;
+        return { status: 502, json: async () => ({}) };
+      }
+      if (u.includes("data.moviebara.com")) {
+        independentReads++;
+        return { status: 503 };
+      }
+      throw new Error("unexpected network call: " + u);
+    };
+    const backup = { cron: "2-57/5 * * * *", scheduledTime: Date.now() };
+    await worker.scheduled(backup, env, ctx);
+    await Promise.all(promises.splice(0));
+    assert.equal(primaryReads, 1, "unacknowledged slot must trigger a source probe");
+    assert.equal(independentReads, 1, "failed primary must try independent source");
+    assert.equal(networkCalls, 2, "backup must not create another dispatch");
+    await worker.scheduled(backup, env, ctx);
+    await Promise.all(promises.splice(0));
+    assert.equal(primaryReads, 1, "same slot cannot repeat emergency probe");
+    assert.equal(independentReads, 1);
+
+    // A fresh successful status prevents unnecessary supplier traffic.
+    Date.now = () => (slot + 1) * 300000 + 120000;
+    putTestState("github_cron_slot_claim_v1", slot + 1);
+    const freshAt = new Date((slot + 1) * 300000 + 10000).toISOString();
+    putTestState("status", { last_run_at: freshAt,
+      targets: [{ ...target, priority_session_snapshot_at: freshAt }] });
+    await worker.scheduled({ ...backup, scheduledTime: Date.now() }, env, ctx);
+    await Promise.all(promises.splice(0));
+    assert.equal(primaryReads, 1, "acknowledged healthy slot must not double-poll");
+    assert.equal(independentReads, 1);
+
+    // An active upstream protection window must not cause an additional
+    // primary request on the backup acknowledgement check.
+    Date.now = () => (slot + 2) * 300000 + 120000;
+    putTestState("github_cron_slot_claim_v1", slot + 2);
+    putTestState("status", { ...status, targets: [{ ...target,
+      api_guard_active: true, api_guard_until: new Date(Date.now() + 600000).toISOString() }] });
+    await worker.scheduled({ ...backup, scheduledTime: Date.now() }, env, ctx);
+    await Promise.all(promises.splice(0));
+    assert.equal(primaryReads, 1, "backup must respect primary protection");
+    assert.equal(independentReads, 2, "backup must still check independent source");
+    assert.equal(stored.get("emergency_cron_slot_claim_v1")?.value, String(slot + 2));
+
   } finally {
     globalThis.fetch = originalFetch;
     Date.now = originalNow;
