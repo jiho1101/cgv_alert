@@ -25,23 +25,31 @@ jobs:
           import json
           import os
           import sys
+          import time
 
           import requests
           token = os.getenv("STATUS_API_TOKEN", "")
           if not token:
               print("CRON_LIVE_PROOF FAILURE: existing STATUS_API_TOKEN missing")
               sys.exit(1)
-          try:
-              res = requests.post(
-                  "https://cgv-alert-trigger.choi1101jh.workers.dev/api/runtime-check",
-                  headers={"Authorization": "Bearer " + token},
-                  json={},
-                  timeout=15,
-              )
-              res.raise_for_status()
-              payload = res.json()
-          except (requests.RequestException, ValueError) as exc:
-              print("CRON_LIVE_PROOF FAILURE: " + type(exc).__name__)
+          payload = {}
+          for attempt in range(8):
+              try:
+                  res = requests.post(
+                      "https://cgv-alert-trigger.choi1101jh.workers.dev/api/runtime-check",
+                      headers={"Authorization": "Bearer " + token},
+                      json={}, timeout=8,
+                  )
+                  res.raise_for_status()
+                  payload = res.json()
+              except (requests.RequestException, ValueError) as exc:
+                  print("CRON_LIVE_PROOF read error: " + type(exc).__name__)
+              if payload.get("cron_gap_recovery_version") == 1:
+                  break
+              if attempt < 7:
+                  time.sleep(3)
+          if payload.get("cron_gap_recovery_version") != 1:
+              print("CRON_LIVE_PROOF FAILURE: backup recovery code not observed in deployed Worker")
               sys.exit(1)
           dedupe = payload.get("cron_slot_dedupe") or {}
           claimed = dedupe.get("last_claimed_at")
@@ -54,6 +62,7 @@ jobs:
               age = None
           print("CRON_LIVE_PROOF " + json.dumps({
               "worker_version": payload.get("version"),
+              "cron_gap_recovery_version": payload.get("cron_gap_recovery_version"),
               "enabled": dedupe.get("enabled"),
               "last_slot": dedupe.get("last_claimed_slot"),
               "claim_age_seconds": round(age, 1) if age is not None else None,
