@@ -13,6 +13,8 @@ const DISPATCH_ACK_GRACE_MS = 4 * 60 * 1000;
 // D1 is a shared, atomic slot gate, NOT a reason to delay the critical dispatch.
 const CRON_SLOT_MS = 5 * 60 * 1000;
 const CRON_SLOT_CLAIM_KEY = "github_cron_slot_claim_v1";
+const EMERGENCY_SLOT_CLAIM_KEY = "emergency_cron_slot_claim_v1";
+const BACKUP_CRON = "2-57/5 * * * *";
 const CRON_SLOT_CLAIM_MAX_WAIT_MS = 500;
 
 const DISCORD_COMMANDS = [
@@ -215,7 +217,7 @@ export function shouldDispatchCron(claimed, cron) {
   return claimed !== false;
 }
 
-async function claimCronSlot(env, slot) {
+async function claimCronSlot(env, slot, key = CRON_SLOT_CLAIM_KEY) {
   if (!env.DB) return null;
   await ensureDb(env);
   const outcome = await env.DB.prepare(
@@ -224,7 +226,7 @@ async function claimCronSlot(env, slot) {
      ON CONFLICT(key) DO UPDATE SET
        value = excluded.value, updated_at = excluded.updated_at
      WHERE CAST(app_state.value AS INTEGER) < CAST(excluded.value AS INTEGER)`,
-  ).bind(CRON_SLOT_CLAIM_KEY, String(slot), new Date().toISOString()).run();
+  ).bind(key, String(slot), new Date().toISOString()).run();
   const changes = Number(outcome?.meta?.changes);
   if (!Number.isFinite(changes)) {
     throw new Error("D1 slot claim returned no affected-row count");
@@ -232,14 +234,14 @@ async function claimCronSlot(env, slot) {
   return changes > 0;
 }
 
-async function boundedCronSlotClaim(env, slot) {
+async function boundedCronSlotClaim(env, slot, key = CRON_SLOT_CLAIM_KEY) {
   // Fail open if D1 is broken. Otherwise a D1 outage would cause a real
   // >5min dispatch gap, worse than the occasional duplicate Workflows.
   if (!env.DB) return null;
   let timeoutId;
   try {
     return await Promise.race([
-      claimCronSlot(env, slot).catch((error) => {
+      claimCronSlot(env, slot, key).catch((error) => {
         console.error("CGV Cron slot claim unavailable", error);
         return null;
       }),
@@ -1309,7 +1311,7 @@ export async function emergencySendDiscord(env, items) {
   throw error;
 }
 
-export async function performEmergencyCheck(env, dryRun = false) {
+export async function performEmergencyCheck(env, dryRun = false, independentOnly = false) {
   const statusRow = await getState(env, "status");
   const status = statusRow?.value;
   const targets = emergencyTargets(status);
@@ -1336,7 +1338,9 @@ export async function performEmergencyCheck(env, dryRun = false) {
 
   for (const [pageKey, pageTargets] of groups.entries()) {
     const [theaterCode, playDate] = pageKey.split("|");
-    const page = await emergencyFetchPage(theaterCode, playDate);
+    const page = independentOnly
+      ? await emergencyFetchIndependentPage(theaterCode, playDate)
+      : await emergencyFetchPage(theaterCode, playDate);
     pageResults.push({
       theater_code: theaterCode,
       play_date: playDate,
@@ -1532,10 +1536,20 @@ export function priorityPrimaryFailed(status, todayYmd = emergencyTodayYmd()) {
   });
 }
 
+// The backup tick checks collector acknowledgement, not just dispatch reservation.
+export function backupSlotNeedsEmergency(status, slot) {
+  if (!status || !emergencyTargets(status).length) return false;
+  const lastRun = Date.parse(status.last_run_at || "");
+  return !Number.isFinite(lastRun) || lastRun < slot * CRON_SLOT_MS ||
+    priorityPrimaryFailed(status);
+}
+
 async function maybeRunEmergencyFallback(
   env,
   dispatchError = null,
   forceReason = null,
+  slot = null,
+  backupOnly = false,
 ) {
   const [statusRow, emergencyRow] = await Promise.all([
     getState(env, "status"),
@@ -1548,6 +1562,12 @@ async function maybeRunEmergencyFallback(
     ? Math.max(0, Date.now() - lastRun)
     : Number.POSITIVE_INFINITY;
   const sourceFailure = priorityPrimaryFailed(status);
+  if (backupOnly) {
+    if (!backupSlotNeedsEmergency(status, slot)) {
+      return { ok: true, skipped: true, reason: "backup_slot_acknowledged" };
+    }
+    forceReason = "backup_slot_missing_collection";
+  }
   if (
     !dispatchError &&
     !forceReason &&
@@ -1565,7 +1585,17 @@ async function maybeRunEmergencyFallback(
     }
     return { ok: true, active: false, skipped: true };
   }
-  const result = await performEmergencyCheck(env, false);
+  // Share one emergency source probe per slot across both Cron ticks.
+  if (slot !== null) {
+    const claim = await boundedCronSlotClaim(env, slot, EMERGENCY_SLOT_CLAIM_KEY);
+    if (claim === false || (backupOnly && claim !== true)) {
+      return { ok: true, skipped: true, reason: "emergency_slot_already_claimed_or_unavailable" };
+    }
+  }
+  // The additional backup-only check respects published API protection.
+  const independentOnly = backupOnly && (status?.targets || []).some(target =>
+    target.api_guard_active && Date.parse(target.api_guard_until || "") > Date.now());
+  const result = await performEmergencyCheck(env, false, independentOnly);
   return {
     ...result,
     reason:
@@ -1985,6 +2015,15 @@ export default {
         const claimed = await boundedCronSlotClaim(env, slot);
         if (!shouldDispatchCron(claimed, controller?.cron)) {
           console.log("CGV Cron duplicate/unconfirmed backup slot suppressed", slot);
+          // Confirmed duplicate backup at +2min: check collection, not dispatch.
+          if (controller?.cron === BACKUP_CRON && claimed === false) {
+            try {
+              const emergency = await maybeRunEmergencyFallback(env, null, null, slot, true);
+              console.log("CGV emergency backup acknowledgement check", JSON.stringify(emergency));
+            } catch (error) {
+              console.error("CGV emergency backup acknowledgement check failed", error);
+            }
+          }
           return;
         }
         let dispatchError = null;
@@ -2038,6 +2077,7 @@ export default {
             env,
             dispatchError,
             dispatchError ? "current_dispatch_failed" : previousGapReason,
+            slot,
           );
           console.log(
             "CGV emergency post-dispatch check",
@@ -2080,6 +2120,7 @@ export default {
         version: COMMAND_VERSION,
         delivery_journal_version: 1,
         cron_dispatch_first: true,
+        cron_gap_recovery_version: 1,
         cron_slot_dedupe: {
           enabled: true,
           max_claim_wait_ms: CRON_SLOT_CLAIM_MAX_WAIT_MS,
@@ -2254,6 +2295,7 @@ export default {
         version: COMMAND_VERSION,
         delivery_journal_version: 1,
         cron_dispatch_first: true,
+        cron_gap_recovery_version: 1,
         cron_slot_dedupe: {
           enabled: true,
           max_claim_wait_ms: CRON_SLOT_CLAIM_MAX_WAIT_MS,
