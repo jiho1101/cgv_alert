@@ -114,6 +114,35 @@ class Stage2DeliveryTests(unittest.TestCase):
         self.run_engine();self.assertEqual(len(self.messages()),2);self.assertEqual(self.seen(),first)
         state=json.loads(self.state.read_text());self.assertEqual(state['seen']['preserved'],['old'])
         self.assertEqual(state['fallback_seen']['preserved'],['candidate'])
+    def test_same_schedule_sequence_in_different_screen_time_is_new_not_duplicate(self):
+        # November 24-25 Dune pattern: the relay's scheduleId includes the
+        # cinema/date/sequence but not the auditorium. Preserve distinct times.
+        original = copy.deepcopy(self.responses)
+        day = self.day
+        sample = next(r for r in self.rows(day) if r['movieCode'] == self.code)
+        first = dict(sample, startTime='07:00', totalSeats=441, remainingSeats=438)
+        second = dict(sample, startTime='08:00', totalSeats=193, remainingSeats=193)
+        self.responses[day][2]['data']['timetable'] = [first]
+        self.responses[self.days[1]][2]['data']['timetable'] = []
+        self.run_engine()
+        self.assertEqual(len(self.seen()), 1)
+        self.assertEqual(len(self.messages()), 1)
+        self.responses[day][2]['data']['timetable'] = [first, second]
+        self.run_engine()
+        self.assertEqual(len(self.seen()), 2)
+        self.assertEqual(len(self.messages()), 2)
+        self.assertIn('08:00', str(self.messages()[-1]))
+        second['remainingSeats'] = 1
+        self.run_engine()
+        self.assertEqual(len(self.messages()), 2)
+        self.assertEqual(len(self.seen()), 2)
+        # Independently validated backup with identical composite IDs must
+        # not resend either showtime.
+        self.snapshot = {'rows': [checker.public_canonical(r) for r in [first, second]]}
+        self.responses = {d: [502, 0, {}, 'isolated failure', None] for d in original}
+        self.run_engine()
+        self.assertEqual(len(self.messages()), 2)
+
     def test_initial_soldout_resale_and_invalid_identity_excluded(self):
         for day in self.days:
             for row in self.rows(day):
