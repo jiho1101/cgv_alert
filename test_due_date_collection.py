@@ -9,7 +9,7 @@ import checker
 
 
 class DueDateCollectionTests(unittest.TestCase):
-    def run_case(self, status, retry_after=None, exhausted=False):
+    def run_case(self, status, retry_after=None, exhausted=False, previous=None, budget_after=None):
         dates = ['20991219', '20991220', '20991221']
         targets = [{'id': title, 'enabled': True, 'label': title,
                     'movie_aliases': [title], 'theater_code': '0128',
@@ -32,10 +32,14 @@ class DueDateCollectionTests(unittest.TestCase):
             root = Path(temp)
             config, state, runtime = [root/n for n in ['config.json', 'state.json', 'runtime.json']]
             config.write_text(json.dumps({'targets': targets}))
-            state.write_text(json.dumps({'version': 2, 'seen': {'preserved': ['existing']},
-                                         'public_api_guard': {'last_status': 502, 'failure_count': 8,
-                                          'backoff_until': '2099-12-31T00:00:00+09:00'}}))
-            with (patch.object(checker.time, 'monotonic', side_effect=[0] + [151 if exhausted else 1] * 100),
+            state.write_text(json.dumps(previous if previous is not None else
+                                         {'version': 2, 'seen': {'preserved': ['existing']},
+                                          'public_api_guard': {'last_status': 502, 'failure_count': 8,
+                                           'backoff_until': '2099-12-31T00:00:00+09:00'}}))
+            clock = ([0] + [151 if exhausted else 1] * 100
+                     if budget_after is None else
+                     lambda: 151 if len(calls) >= budget_after else 0)
+            with (patch.object(checker.time, 'monotonic', side_effect=clock),
                   patch.object(checker, 'CONFIG_PATH', config),
                   patch.object(checker, 'STATE_PATH', state),
                   patch.object(checker, 'RUNTIME_STATUS_PATH', runtime),
@@ -73,6 +77,31 @@ class DueDateCollectionTests(unittest.TestCase):
         self.assertEqual(calls, [('0128', '20991219')])
         self.assertEqual(sends, 0)
 
+
+    def test_repeated_budget_exhaustion_does_not_starve_late_due_dates(self):
+        calls, sends, state = self.run_case(502, budget_after=1)
+        self.assertEqual(calls, [('0128', '20991219')])
+        self.assertEqual(sends, 0)
+        calls, sends, state = self.run_case(502, previous=state, budget_after=1)
+        self.assertEqual(calls, [('0128', '20991220')])
+        self.assertEqual(sends, 0)
+        calls, sends, state = self.run_case(502, previous=state, budget_after=1)
+        self.assertEqual(calls, [('0128', '20991221')])
+        self.assertEqual(sends, 1)
+        self.assertEqual(len(state['seen']['영화 A']), 1)
+
+    def test_priority_stays_first_even_when_other_dates_have_never_been_probed(self):
+        target = {'scan_strategy': {'priority_range': {'start': '20991218', 'end': '20991218'}},
+                  'date_range': {'start': '20991218', 'end': '20991221'}}
+        dates = {d: {'movie'} for d in ['20991221', '20991218', '20991219', '20991220']}
+        state = {'collection_observations': {'pages': {
+            '0128|20991218': {'last_attempt_at': '2026-11-29T22:00:00+09:00'},
+            '0128|20991219': {'last_attempt_at': '2026-11-29T21:00:00+09:00'},
+            '0128|20991220': {'last_attempt_at': '2026-11-29T10:00:00Z'},
+        }}}
+        self.assertEqual([d for d, _ in checker._ordered_due_pages(
+            '0128', dates, {'movie': target}, state)],
+            ['20991218', '20991221', '20991220', '20991219'])
 
 if __name__ == '__main__':
     unittest.main()
