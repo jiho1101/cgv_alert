@@ -1985,14 +1985,16 @@ def _fetch_public_page_impl(state, site_no: str, play_ymd: str, now: datetime):
 
         if guarded:
             guarded_inspection = public_inspect_rows(guarded_rows)
-            result["rows"] = guarded_rows
-            result["inspection"] = guarded_inspection
+            # Keep omitted rows in storage for identity continuity, not in
+            # this run's evidence. Old seat counts cannot trigger an alert
+            # or block independent confirmation of that same session.
             result["state_changed"] = _public_snapshot_update_if_changed(
                 state, page_key, guarded_inspection, guarded_rows, now
             )
             result["accepted"] = True
             result["state"] = "future_partial_drop_guarded"
             result["partial_drop_guarded"] = True
+            result["retained_row_count"] = len(guarded_rows)
             result["removed_identity_count"] = removed_count
             result["added_identity_count"] = added_count
             return result
@@ -4004,6 +4006,15 @@ def run_checker(force_all: bool = False):
 
                 sentinel_page = public_cache.get(sentinel_key)
                 if sentinel_page is None:
+                    if not _public_guard_priority_probe_allowed(state, now):
+                        # A 429 / Retry-After on the first sentinel date
+                        # also governs the next date and all other probes.
+                        if not checked_pages:
+                            checked_pages.append((sentinel_ymd, {
+                                "state": "adaptive_backoff",
+                                "error": "제3자 API 호출 제한 보호 대기 중",
+                            }))
+                        break
                     sentinel_page = _fetch_public_page(
                         state,
                         site_no,
@@ -4223,6 +4234,8 @@ def run_checker(force_all: bool = False):
                                 "error": (
                                     f"주 API 보호 중 {until}; "
                                     f"독립 조회 미확정: {reason}"
+                                    + (f"; 해당 날짜 주 공급자: {_public_failure_reason(probe_result)}"
+                                       if probe_result is not None else "")
                                 ),
                             }
                             print(
@@ -4458,7 +4471,8 @@ def run_checker(force_all: bool = False):
                             "제3자 구조화 일부 회차 누락 방어 적용 · "
                             f"누락 {public_result.get('removed_identity_count', 0)}개 보존 · "
                             f"신규 {public_result.get('added_identity_count', 0)}개 즉시 반영 · "
-                            f"유효 {inspection['rows']}회차"
+                            f"현재 확인 {inspection['rows']}회차 · "
+                            f"기록 보존 {public_result.get('retained_row_count', 0)}회차"
                         )
                     else:
                         print(
@@ -4955,8 +4969,8 @@ def run_checker(force_all: bool = False):
         if failed_pages:
             first = failed_pages[0]
             print(
-                "주의: 이번 실행에서 두 확인 경로가 모두 실패한 날짜가 "
-                f"{len(failed_pages)}개 있습니다. 다음 5분 실행에서 다시 시도합니다. "
+                "주의: 이번 실행에서 유효 시간표를 확보하지 못한 날짜가 "
+                f"{len(failed_pages)}개 있습니다. 날짜별 감시 주기와 공급자 제한에 따라 재시도합니다. "
                 f"첫 오류: {first.get('error')}"
             )
 

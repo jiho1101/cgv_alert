@@ -9,7 +9,7 @@ import checker
 
 
 class DueDateCollectionTests(unittest.TestCase):
-    def run_case(self, status, retry_after=None, exhausted=False, previous=None, budget_after=None):
+    def run_case(self, status, retry_after=None, exhausted=False, previous=None, budget_after=None, custom_request=None, independent_rows=None):
         dates = ['20991219', '20991220', '20991221']
         targets = [{'id': title, 'enabled': True, 'label': title,
                     'movie_aliases': [title], 'theater_code': '0128',
@@ -21,6 +21,8 @@ class DueDateCollectionTests(unittest.TestCase):
         calls = []
         def request(site, day):
             calls.append((site, day))
+            if custom_request is not None:
+                return custom_request(site, day, dates)
             if day != dates[-1]:
                 return status, .1, {}, 'supplier error', retry_after
             return 200, .1, {'data': [{
@@ -45,7 +47,7 @@ class DueDateCollectionTests(unittest.TestCase):
                   patch.object(checker, 'RUNTIME_STATUS_PATH', runtime),
                   patch.object(checker, 'planned_dates', return_value=dates),
                   patch.object(checker, '_production_public_request', side_effect=request),
-                  patch.object(checker, 'read_cinema_snapshot', return_value={'rows': []}),
+                  patch.object(checker, 'read_cinema_snapshot', return_value={'rows': independent_rows or []}),
                   patch.object(checker, 'merge_emergency_seen_from_worker', return_value=False),
                   patch.object(checker, 'record_shadow', return_value=False),
                   patch.object(checker, 'send_health_message', return_value=False),
@@ -89,6 +91,52 @@ class DueDateCollectionTests(unittest.TestCase):
         self.assertEqual(calls, [('0128', '20991221')])
         self.assertEqual(sends, 1)
         self.assertEqual(len(state['seen']['영화 A']), 1)
+
+    @staticmethod
+    def raw_row(day, movie, code, schedule):
+        return {'movieCode': code, 'movieName': movie, 'theaterCode': '0128',
+                'playDate': day, 'startTime': '10:00', 'scheduleId': day + '0128' + schedule,
+                'totalSeats': 100, 'remainingSeats': 90}
+
+    def test_omitted_rows_are_preserved_but_cannot_alert_from_stale_seats(self):
+        day = '20991219'
+        stale = checker.public_canonical(self.raw_row(day, '영화 A', 'A', '1'))
+        current = self.raw_row(day, '다른 영화', 'X', '2')
+        newer = self.raw_row(day, '영화 B', 'B', '3')
+        previous = {'version': 2, 'seen': {'preserved': ['existing']},
+                    'public_primary_validation': {'pages': {'0128|' + day: {
+                        'last_nonempty_rows': [stale], 'last_nonempty_count': 1,
+                    }}}}
+
+        def request(site, day, dates):
+            return 200, .1, {'data': [current, newer] if day == dates[0] else []}, None, None
+
+        _, sends, state = self.run_case(200, previous=previous, custom_request=request)
+        self.assertEqual(sends, 1)
+        self.assertNotIn('영화 A', state['seen'])
+        self.assertEqual(len(state['seen']['영화 B']), 1)
+        retained = state['public_primary_validation']['pages']['0128|' + day]['last_nonempty_rows']
+        self.assertIn(day + '01281', {row['schedule_id'] for row in retained})
+
+        # The same identity may still alert if independently reobserved.
+        _, _, state = self.run_case(200, previous=previous, custom_request=request,
+                                    independent_rows=[stale])
+        self.assertEqual(len(state['seen']['영화 A']), 1)
+
+    def test_retry_after_from_sentinel_stops_its_second_probe(self):
+        def request(site, day, dates):
+            if day == dates[0]:
+                return 200, .1, {'data': []}, None, None
+            return 429, .1, {}, 'rate limited', '600'
+
+        calls, sends, _ = self.run_case(429, custom_request=request, previous={
+            'version': 2, 'seen': {'preserved': ['existing']},
+            'public_source_sentinel': {'sites': {'0128': {'reason': 'force check'}}},
+        })
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0], ('0128', '20991219'))
+        self.assertNotIn(calls[1][1], {'20991219', '20991220', '20991221'})
+        self.assertEqual(sends, 0)
 
     def test_priority_stays_first_even_when_other_dates_have_never_been_probed(self):
         target = {'scan_strategy': {'priority_range': {'start': '20991218', 'end': '20991218'}},
