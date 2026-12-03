@@ -20,6 +20,31 @@ class CollectionOutcomeTests(unittest.TestCase):
         self.assertEqual(workflow_exit_code(status), 1)
         self.assertIsNone(status["last_monitoring_success_at"])
 
+    def test_priority_fallback_freshness_uses_snapshot_and_original_age(self):
+        from collection_outcome import annotate
+        now = datetime(2026, 12, 3, 17, 25, tzinfo=ZoneInfo("Asia/Seoul"))
+        priority = "20261218"
+        target = {"theater_code": "0128", "watched_dates": [priority],
+                  "priority_dates": [priority], "trusted_target_session_dates": [priority]}
+        for source_age, snapshot_age, outcome in ((300, 15, "collected"),
+                                                   (301, 15, "unconfirmed"),
+                                                   (15, 1223, "unconfirmed"),
+                                                   (None, 15, "unconfirmed")):
+            with self.subTest(source_age=source_age, snapshot_age=snapshot_age):
+                page = {"ok": True, "source_mode": "independent_static", "row_count": 13,
+                        "independent_source_age_seconds": source_age,
+                        "independent_snapshot_age_seconds": snapshot_age}
+                result = annotate({"targets": [dict(target)]}, {"0128|" + priority: page}, now)
+                self.assertEqual(result["collection"]["outcome"], outcome)
+                self.assertEqual(result["collection_pages"][0]["row_count"], 13)
+                self.assertNotIn("priority_fallback_stale", page)
+                self.assertEqual(result["targets"][0]["priority_target_session_observed_now"],
+                                 outcome == "collected")
+                self.assertEqual(ci_exit_code(result), 0)
+        # Ancillary dates keep their current collection semantics.
+        self.assertEqual(annotate({"targets": [dict(target)]}, {
+            "0128|20261219": page}, now)["collection"]["outcome"], "collected")
+
     def test_empty_future_response_is_not_actual_collection_success(self):
         status = self.snapshot({"0128|20991218": {"ok": True, "source_mode": "public_primary",
                                                    "empty_unconfirmed": True, "row_count": 0}})

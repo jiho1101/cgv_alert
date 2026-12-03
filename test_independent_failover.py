@@ -87,7 +87,12 @@ class IndependentFailoverTests(unittest.TestCase):
                 self.assertIn("|public|30009999|2099121801281|10:20", state["seen"][target_id][0])
                 status = json.loads(runtime_path.read_text(encoding="utf-8"))
                 self.assertEqual(status["targets"][0]["detection_mode"], "independent_static")
-                self.assertIn(status["targets"][0]["health_status"], ("fallback", "warning"))
+                self.assertEqual(status["targets"][0]["health_status"], "warning")
+                self.assertEqual(status["collection"]["outcome"], "unconfirmed")
+                self.assertEqual(status["collection_pages"][0]["row_count"], 1)
+                self.assertTrue(status["collection_pages"][0]["priority_fallback_stale"])
+                self.assertIsNone(status["last_monitoring_success_at"])
+                self.assertEqual(status["priority_target_evidence"]["outcome"], "unproven")
 
                 public_row["remaining_seats"] = 1
                 checker.run_checker()
