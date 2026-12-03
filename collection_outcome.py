@@ -9,9 +9,15 @@ import sys
 from pathlib import Path
 
 
+# This is an evidence threshold, not a request interval or alert gate.
+PRIORITY_SNAPSHOT_MAX_AGE_SECONDS = 5 * 60
+
+
 def page_outcome(result):
     if not result.get("ok"):
         return "failed"
+    if result.get("priority_fallback_stale"):
+        return "unconfirmed"
     if result.get("empty_unconfirmed") or not isinstance(result.get("row_count"), int) or result["row_count"] <= 0:
         return "unconfirmed"
     if result.get("source_mode") in {"text_fallback", "cloudflare_fallback"}:
@@ -44,6 +50,24 @@ def summarize(results):
 
 def annotate(snapshot, page_results, now):
     """Attach per-date evidence; never turn unknown future dates into success."""
+    priority_keys = {
+        f"{target.get('theater_code')}|{date}"
+        for target in snapshot.get("targets", [])
+        for date in target.get("priority_dates") or []
+    }
+    # Keep fallback rows available for alerts and deduplication. Downgrade
+    # only the freshness of evidence when a priority page has no live source.
+    page_results = {
+        key: (dict(result, priority_fallback_stale=True)
+              if key in priority_keys and result.get("source_mode") == "independent_static"
+              and not all(
+                  isinstance(age, (int, float)) and not isinstance(age, bool)
+                  and -120 <= age <= PRIORITY_SNAPSHOT_MAX_AGE_SECONDS
+                  for age in (result.get("independent_source_age_seconds"),
+                              result.get("independent_snapshot_age_seconds"))
+              ) else result)
+        for key, result in page_results.items()
+    }
     pages = []
     for key, result in sorted(page_results.items()):
         site, date = key.split("|", 1)
@@ -54,6 +78,8 @@ def annotate(snapshot, page_results, now):
             "response_ok": bool(result.get("ok")),
             "row_count": result.get("row_count"),
             "empty_unconfirmed": bool(result.get("empty_unconfirmed")),
+            "priority_fallback_stale": bool(result.get("priority_fallback_stale")),
+            "snapshot_age_seconds": result.get("independent_snapshot_age_seconds"),
             "source_age_seconds": result.get("source_age_seconds", result.get("independent_source_age_seconds")),
             "source_id": result.get("source_id"),
             "source_origin": result.get("source_origin"),
@@ -91,7 +117,13 @@ def annotate(snapshot, page_results, now):
         # A nonempty page may contain ONLY unrelated movies. Do not call
         # that evidence of a watched movie, or of its priority date opening.
         # These are positive observations, not claims of complete coverage.
-        trusted_dates = set(target.get("trusted_target_session_dates") or [])
+        stale_priority_dates = {
+            date for date in priority_dates
+            if (page_results.get(f"{site}|{date}") or {}).get("priority_fallback_stale")
+        }
+        trusted_dates = set(target.get("trusted_target_session_dates") or []) - stale_priority_dates
+        target["trusted_target_session_dates"] = sorted(trusted_dates)
+        target["stale_priority_fallback_dates"] = sorted(stale_priority_dates)
         observed = bool(trusted_dates & watched_dates)
         priority_seen = bool(trusted_dates & priority_dates)
         target["target_session_observed_now"] = observed
@@ -126,8 +158,12 @@ def annotate(snapshot, page_results, now):
             page_outcome(r) == "failed" for r in priority_matching
         ):
             target["health_status"] = "error"
-        elif outcome in {"partial", "unconfirmed"}:
+        elif stale_priority_dates or outcome in {"partial", "unconfirmed"}:
             target["health_status"] = "warning"
+        if stale_priority_dates:
+            freshness = "핵심일 보조 시간표는 확보했으나 5분 이내 갱신 미확인: " + ", ".join(sorted(stale_priority_dates))
+            existing_error = target.get("last_error")
+            target["last_error"] = f"{freshness}; {existing_error}" if existing_error else freshness
         if outcome == "unconfirmed" and not target.get("last_error"):
             target["last_error"] = "회차 데이터 미확정: 빈 응답·미게시·텍스트 후보는 수집 성공이 아닙니다."
     # Separate collected timetable pages from positive observations of the
