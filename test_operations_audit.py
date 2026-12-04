@@ -1,6 +1,7 @@
 from datetime import datetime,timezone
 import unittest
-from operations_audit import summarize
+from unittest.mock import Mock
+from operations_audit import summarize, closed_slot_window, fetch_window_runs, RUNS_URL
 class AuditTests(unittest.TestCase):
     def test_missing_duplicate_failed_and_incomplete_window_are_not_normal(self):
         runs=[{'name':'CGV Alert','event':'workflow_dispatch','created_at':at,'conclusion':outcome}
@@ -16,3 +17,51 @@ class AuditTests(unittest.TestCase):
         self.assertTrue(r['window_has_24_hours'])
         self.assertEqual(r['verdict'],'review_pending')
         self.assertFalse(r['five_minute_open_to_discord_proven'])
+
+
+    def test_old_history_is_excluded_and_cancelled_slots_are_visible(self):
+        def row(at,result):
+            return {'name':'CGV Alert','event':'workflow_dispatch','created_at':at,'conclusion':result}
+        runs=[row('2026-12-03T00:59:59Z','success'),
+              row('2026-12-04T00:55:32Z','success'),
+              row('2026-12-04T00:56:01Z','cancelled'),
+              row('2026-12-04T01:00:32Z','cancelled'),
+              row('2026-12-04T01:05:33Z','success'),
+              row('2026-12-04T01:10:00Z','success')]
+        result=summarize(runs,datetime(2026,12,4,1,12,tzinfo=timezone.utc))
+        self.assertEqual(result['window_started_utc'],'2026-12-03T01:10:00+00:00')
+        self.assertEqual(result['expected_creation_slots'],288)
+        self.assertEqual(result['actual_dispatch_runs'],4)
+        self.assertEqual(result['created_slots_without_successful_workflow'],['2026-12-04T01:00:00+00:00'])
+        self.assertEqual(result['max_gap_between_successful_workflow_creations_seconds'],601)
+        self.assertFalse(result['five_minute_open_to_discord_proven'])
+
+    def test_scoped_page_queries_use_only_the_closed_window(self):
+        start,end=closed_slot_window(datetime(2026,12,4,1,12,tzinfo=timezone.utc))
+        rows=[{'id':i,'created_at':'2026-12-04T00:30:32Z'} for i in range(105)]
+        session=Mock()
+        def response(batch,links,total):
+            r=Mock(links=links)
+            r.json.return_value={'workflow_runs':batch,'total_count':total}
+            return r
+        a=response(rows[:100],{'next':{'url':'https://api.github.com/next'}},105)
+        b=response(rows[100:],{},105)
+        session.get.side_effect=[a,b]
+        self.assertEqual(fetch_window_runs(session,start,end),rows)
+        self.assertEqual(session.get.call_count,2)
+        for page,call in enumerate(session.get.call_args_list,1):
+            self.assertEqual(call.args,(RUNS_URL,))
+            self.assertEqual(call.kwargs['params'],{
+                'page':page,'per_page':100,'branch':'main','event':'workflow_dispatch',
+                'created':'2026-12-03T01:10:00Z..2026-12-04T01:09:59Z'})
+
+    def test_incomplete_count_cap_and_duplicate_fail_closed(self):
+        start,end=closed_slot_window(datetime(2026,12,4,1,12,tzinfo=timezone.utc))
+        row={'id':1,'created_at':'2026-12-04T00:30:32Z'}
+        for batch,count in (([row],2),([],1000),([row,row],2)):
+            with self.subTest(count=count,batch=batch):
+                session=Mock()
+                session.get.return_value.links={}
+                session.get.return_value.json.return_value={'workflow_runs':batch,'total_count':count}
+                with self.assertRaises(RuntimeError):
+                    fetch_window_runs(session,start,end)
