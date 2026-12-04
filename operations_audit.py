@@ -74,6 +74,77 @@ def summarize(runs, now):
         'limitations':['Creation slots are not exact Cron slots; delayed/manual runs need trace review.',
                       '24-hour window alone does not prove collection, delivery or post-fix stability.']}
 
+def _observed_at(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        at = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return at.astimezone(timezone.utc) if at.tzinfo is not None else None
+
+
+def summarize_priority_observations(config, state, runtime, now):
+    """Read existing evidence only; runner outcomes do not qualify samples."""
+    pages = (state.get('collection_observations') or {}).get('pages') or {}
+    worker = (runtime.get('emergency_fallback') or {}).get('state') or {}
+    latest_worker_at = _observed_at(worker.get('last_checked_at'))
+    keys = set()
+    for target in config.get('targets', []):
+        if target.get('enabled', True) is False:
+            continue
+        priority = (target.get('scan_strategy') or {}).get('priority_range') or {}
+        site, lo, hi = target.get('theater_code'), priority.get('start'), priority.get('end')
+        if site and isinstance(lo, str) and isinstance(hi, str):
+            keys.update(key for key, page in pages.items()
+                        if str(page.get('theater_code')) == str(site)
+                        and lo <= str(page.get('date') or '') <= hi)
+            # Include a single configured priority day even before observations exist.
+            if lo == hi:
+                keys.add(f'{site}|{lo}')
+
+    result = {}
+    for key in sorted(keys):
+        site, date = key.split('|', 1)
+        history = pages.get(key, {}).get('history') or []
+        samples = {}
+        for row in history:
+            at = _observed_at(row.get('at'))
+            if (at is not None and at <= now and row.get('date') == date
+                    and row.get('http_status') == 200
+                    and row.get('observation_state') == 'published'
+                    and type(row.get('validated_rows')) is int and row['validated_rows'] > 0
+                    and row.get('rejected_rows') == 0):
+                samples[at] = row['validated_rows']
+        times = sorted(samples)
+        worker_page = next((row for row in worker.get('source_pages') or []
+                            if str(row.get('theater_code')) == site
+                            and str(row.get('play_date')) == date), None)
+        result[key] = {
+            'github_primary_ledger': {
+                'retained_sample_count': len(history),
+                'validated_sample_count': len(times),
+                'first_validated_observation_utc': times[0].isoformat() if times else None,
+                'latest_validated_observation_utc': times[-1].isoformat() if times else None,
+                'latest_validated_rows': samples[times[-1]] if times else None,
+                'largest_interval_between_retained_validated_observations_seconds': max(
+                    ((b-a).total_seconds() for a,b in zip(times,times[1:])), default=None),
+            },
+            'worker_latest_attempt': {
+                'recorded_utc': latest_worker_at.isoformat(),
+                'source': worker_page.get('source'),
+                'http_status': worker_page.get('status'),
+                'structural_valid': worker_page.get('structural_valid'),
+                'rows': worker_page.get('rows'),
+            } if worker_page is not None and latest_worker_at and latest_worker_at <= now else None,
+        }
+    return {'pages': result, 'limitations': [
+        'GitHub evidence is a bounded primary-feed page ledger, not a 24-hour history or exact fetch-completion timestamp.',
+        'Worker evidence is only the last stored attempt, not a backup tick history.',
+        'Validated timetable rows do not prove completeness, sale-open status, or Discord delivery.',
+    ]}
+
+
 def main():
     now=datetime.now(timezone.utc)
     session=requests.Session();session.headers['Authorization']='Bearer '+os.environ['GITHUB_TOKEN']
@@ -90,6 +161,8 @@ def main():
     state=json.loads(Path('state.json').read_text())
     report['state_counts']={k:sum(len(v) for v in state.get(k,{}).values()) for k in ['seen','fallback_seen']}
     runtime=json.loads(Path('worker_runtime_latest.json').read_text())
+    config=json.loads(Path('config.json').read_text())
+    report['priority_observations']=summarize_priority_observations(config,state,runtime,now)
     report['worker_version']=runtime.get('version');report['emergency_config']=runtime.get('emergency_config')
     report['emergency_fallback']=runtime.get('emergency_fallback')
     Path('operations_audit.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')

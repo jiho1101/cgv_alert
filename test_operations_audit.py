@@ -1,7 +1,7 @@
 from datetime import datetime,timezone
 import unittest
 from unittest.mock import Mock
-from operations_audit import summarize, closed_slot_window, fetch_window_runs, RUNS_URL
+from operations_audit import summarize, closed_slot_window, fetch_window_runs, RUNS_URL, summarize_priority_observations
 class AuditTests(unittest.TestCase):
     def test_missing_duplicate_failed_and_incomplete_window_are_not_normal(self):
         runs=[{'name':'CGV Alert','event':'workflow_dispatch','created_at':at,'conclusion':outcome}
@@ -65,3 +65,54 @@ class AuditTests(unittest.TestCase):
                 session.get.return_value.json.return_value={'workflow_runs':batch,'total_count':count}
                 with self.assertRaises(RuntimeError):
                     fetch_window_runs(session,start,end)
+
+    def test_priority_evidence_distinguishes_cancelled_workflows_from_collection(self):
+        now=datetime(2026,12,4,1,20,tzinfo=timezone.utc)
+        runs=[{'name':'CGV Alert','event':'workflow_dispatch','created_at':at,'conclusion':outcome}
+              for at,outcome in [('2026-12-04T01:00:32Z','success'),
+                                 ('2026-12-04T01:05:32Z','cancelled'),
+                                 ('2026-12-04T01:10:32Z','cancelled'),
+                                 ('2026-12-04T01:15:33Z','success')]]
+        self.assertEqual(summarize(runs,now)['max_gap_between_successful_workflow_creations_seconds'],901)
+        date='20261218'
+        key='0128|'+date
+        priority={'priority_range':{'start':date,'end':date}}
+        config={'targets':[{'theater_code':'0128','scan_strategy':priority}] * 2}
+        def observation(at, **kw):
+            return dict({'at':at,'date':date,'http_status':200,'observation_state':'published',
+                    'validated_rows':25,'rejected_rows':0},**kw)
+        history=[
+            observation('2026-12-04T01:00:36Z'),
+            observation('2026-12-04T10:06:06+09:00'), # Canceled, but saved its observation.
+            observation('2026-12-04T01:12:00Z',http_status=502),
+            observation('2026-12-04T01:13:00Z',rejected_rows=1),
+            observation('2026-12-04T01:16:08Z'),
+            observation('2026-12-04T01:17:08Z',date='20261219'),
+            observation('2026-12-04T01:18:08Z',validated_rows=0),
+            observation('2026-12-04T01:19:08'),
+            observation('invalid'),
+            observation('2026-12-04T01:25:00Z'),
+        ]
+        state={'collection_observations':{'pages':{key:{'history':history}}}}
+        runtime={'emergency_fallback':{'state':{
+            'last_checked_at':'2026-12-04T01:15:40Z',
+            'source_pages':[{'theater_code':'0128','play_date':date,
+                             'source':'public_primary','status':200,
+                             'structural_valid':True,'rows':25}],
+        }}}
+        result=summarize_priority_observations(config,state,runtime,now)['pages']
+        self.assertEqual(list(result),[key])
+        ledger=result[key]['github_primary_ledger']
+        self.assertEqual(ledger['validated_sample_count'],3)
+        self.assertEqual(ledger['largest_interval_between_retained_validated_observations_seconds'],602)
+        self.assertEqual(ledger['latest_validated_observation_utc'],'2026-12-04T01:16:08+00:00')
+        self.assertEqual(result[key]['worker_latest_attempt']['recorded_utc'],'2026-12-04T01:15:40+00:00')
+        self.assertEqual(result[key]['worker_latest_attempt']['source'],'public_primary')
+
+    def test_no_ledger_or_worker_history_is_not_zero_time_gap(self):
+        now=datetime(2026,12,4,1,20,tzinfo=timezone.utc)
+        config={'targets':[{'theater_code':'0128','scan_strategy':{
+            'priority_range':{'start':'20261218','end':'20261218'}}}]}
+        row=summarize_priority_observations(config,{}, {},now)['pages']['0128|20261218']
+        self.assertIsNone(row['github_primary_ledger']['largest_interval_between_retained_validated_observations_seconds'])
+        self.assertIsNone(row['worker_latest_attempt'])
