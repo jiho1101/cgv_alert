@@ -15206,24 +15206,8 @@
       },
       "0128|20261212": {
         "date": "20261212",
-        "failed_or_unconfirmed_observations": 56,
+        "failed_or_unconfirmed_observations": 57,
         "history": [
-          {
-            "added_keys": [],
-            "added_session_count": 0,
-            "at": "2026-12-07T05:35:48.872050+09:00",
-            "bookable_seat_rows": 2,
-            "date": "20261212",
-            "event": "unchanged",
-            "first_publication_rows": 0,
-            "http_status": 200,
-            "observation_state": "published",
-            "official_publication_time_known": false,
-            "reason": null,
-            "recovered_after_unconfirmed": false,
-            "rejected_rows": 0,
-            "validated_rows": 2
-          },
           {
             "added_keys": [],
             "added_session_count": 0,
@@ -15527,31 +15511,47 @@
             "recovered_after_unconfirmed": true,
             "rejected_rows": 0,
             "validated_rows": 2
+          },
+          {
+            "added_keys": [],
+            "added_session_count": 0,
+            "at": "2026-12-07T18:55:53.174622+09:00",
+            "bookable_seat_rows": 0,
+            "date": "20261212",
+            "event": "unconfirmed",
+            "first_publication_rows": 0,
+            "http_status": 502,
+            "observation_state": "unknown",
+            "official_publication_time_known": false,
+            "reason": "invalid_or_empty_response",
+            "recovered_after_unconfirmed": false,
+            "rejected_rows": 0,
+            "validated_rows": 0
           }
         ],
         "identity_baseline_established": true,
-        "last_attempt_at": "2026-12-07T18:16:02.370438+09:00",
-        "last_observation_state": "published",
-        "last_run_id": "47788114521:1",
-        "last_status": 200,
+        "last_attempt_at": "2026-12-07T18:55:53.174622+09:00",
+        "last_observation_state": "unknown",
+        "last_run_id": "47794905556:1",
+        "last_status": 502,
         "last_success_at": "2026-12-07T18:16:02.370438+09:00",
-        "last_unconfirmed_at": "2026-12-07T17:35:49.226114+09:00",
+        "last_unconfirmed_at": "2026-12-07T18:55:53.174622+09:00",
         "last_valid_rows": 2,
         "latest": {
           "added_keys": [],
           "added_session_count": 0,
-          "at": "2026-12-07T18:16:02.370438+09:00",
-          "bookable_seat_rows": 2,
+          "at": "2026-12-07T18:55:53.174622+09:00",
+          "bookable_seat_rows": 0,
           "date": "20261212",
-          "event": "recovered",
+          "event": "unconfirmed",
           "first_publication_rows": 0,
-          "http_status": 200,
-          "observation_state": "published",
+          "http_status": 502,
+          "observation_state": "unknown",
           "official_publication_time_known": false,
-          "reason": null,
-          "recovered_after_unconfirmed": true,
+          "reason": "invalid_or_empty_response",
+          "recovered_after_unconfirmed": false,
           "rejected_rows": 0,
-          "validated_rows": 2
+          "validated_rows": 0
         },
         "observed_keys": [
           "30001783|0128|20261212|2026121201282|12:00",
@@ -16626,22 +16626,6 @@
           {
             "added_keys": [],
             "added_session_count": 0,
-            "at": "2026-12-07T17:15:43.100026+09:00",
-            "bookable_seat_rows": 0,
-            "date": "20261218",
-            "event": "unconfirmed",
-            "first_publication_rows": 0,
-            "http_status": 502,
-            "observation_state": "unknown",
-            "official_publication_time_known": false,
-            "reason": "invalid_structure",
-            "recovered_after_unconfirmed": false,
-            "rejected_rows": 0,
-            "validated_rows": 0
-          },
-          {
-            "added_keys": [],
-            "added_session_count": 0,
             "at": "2026-12-07T17:20:43.955233+09:00",
             "bookable_seat_rows": 0,
             "date": "20261218",
@@ -16942,31 +16926,47 @@
             "recovered_after_unconfirmed": false,
             "rejected_rows": 0,
             "validated_rows": 0
+          },
+          {
+            "added_keys": [],
+            "added_session_count": 0,
+            "at": "2026-12-07T18:55:46.646812+09:00",
+            "bookable_seat_rows": 25,
+            "date": "20261218",
+            "event": "recovered",
+            "first_publication_rows": 0,
+            "http_status": 200,
+            "observation_state": "published",
+            "official_publication_time_known": false,
+            "reason": null,
+            "recovered_after_unconfirmed": true,
+            "rejected_rows": 0,
+            "validated_rows": 25
           }
         ],
         "identity_baseline_established": true,
-        "last_attempt_at": "2026-12-07T18:50:46.706590+09:00",
-        "last_observation_state": "unknown",
-        "last_run_id": "47794068386:1",
-        "last_status": 502,
-        "last_success_at": "2026-12-07T16:50:47.021115+09:00",
+        "last_attempt_at": "2026-12-07T18:55:46.646812+09:00",
+        "last_observation_state": "published",
+        "last_run_id": "47794905556:1",
+        "last_status": 200,
+        "last_success_at": "2026-12-07T18:55:46.646812+09:00",
         "last_unconfirmed_at": "2026-12-07T18:50:46.706590+09:00",
         "last_valid_rows": 25,
         "latest": {
           "added_keys": [],
           "added_session_count": 0,
-          "at": "2026-12-07T18:50:46.706590+09:00",
-          "bookable_seat_rows": 0,
+          "at": "2026-12-07T18:55:46.646812+09:00",
+          "bookable_seat_rows": 25,
           "date": "20261218",
-          "event": "unconfirmed",
+          "event": "recovered",
           "first_publication_rows": 0,
-          "http_status": 502,
-          "observation_state": "unknown",
+          "http_status": 200,
+          "observation_state": "published",
           "official_publication_time_known": false,
-          "reason": "invalid_structure",
-          "recovered_after_unconfirmed": false,
+          "reason": null,
+          "recovered_after_unconfirmed": true,
           "rejected_rows": 0,
-          "validated_rows": 0
+          "validated_rows": 25
         },
         "observed_keys": [
           "30001790|0128|20261218|2026121801281|07:00",
@@ -16997,7 +16997,7 @@
         ],
         "published_at": "2026-11-24T17:20:43.638045+09:00",
         "started_at": "2026-11-05T19:24:27.615321+09:00",
-        "successful_observations": 3021,
+        "successful_observations": 3022,
         "theater_code": "0128"
       },
       "0128|20261219": {
@@ -21874,7 +21874,8 @@
         "0128|20261230",
         "0128|20261231"
       ],
-      "state": "failed"
+      "recovery_started_at": "2026-12-07T18:55:46.646812+09:00",
+      "state": "recovering"
     }
   },
   "notification_observed": {
@@ -22004,12 +22005,12 @@
     "slot": 998131
   },
   "public_api_guard": {
-    "backoff_reason": "adaptive",
-    "backoff_until": "2026-12-07T19:00:46.706590+09:00",
-    "failure_count": 2,
+    "backoff_reason": null,
+    "backoff_until": null,
+    "failure_count": 0,
     "last_failure_at": "2026-12-07T18:50:46.706590+09:00",
-    "last_status": 502,
-    "last_success_at": "2026-12-07T18:45:42.626108+09:00",
+    "last_status": 200,
+    "last_success_at": "2026-12-07T18:55:46.646812+09:00",
     "retry_after_raw": "",
     "version": 1
   },
@@ -25608,16 +25609,16 @@
     ]
   },
   "source_transition_canary": {
-    "attempts": 101,
-    "date": "20261213",
-    "failed_observations": 29,
+    "attempts": 137,
+    "date": "20261212",
+    "failed_observations": 57,
     "history": [
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T06:10:52.621995+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T06:16:06.026397+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25626,14 +25627,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T06:50:50.748877+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T06:55:59.600587+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25642,14 +25643,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T07:31:08.575831+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T07:35:52.026973+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25658,14 +25659,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T08:10:51.590033+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T08:16:11.823553+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25674,14 +25675,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T08:50:51.461972+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T08:55:52.729580+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25690,14 +25691,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T09:31:06.850728+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T09:35:56.643844+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25706,14 +25707,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T10:10:50.677055+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T10:16:13.042843+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25722,14 +25723,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T10:50:48.275048+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T10:55:50.586068+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25738,14 +25739,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T11:31:08.692392+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T11:35:51.371748+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25754,14 +25755,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T12:10:51.885728+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T12:16:17.468186+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25770,14 +25771,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T12:50:51.207799+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T12:55:48.032225+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25786,14 +25787,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T13:31:06.666952+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T13:35:51.577555+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25802,14 +25803,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T14:10:48.139956+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T14:16:15.519143+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25818,14 +25819,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T14:50:55.359020+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T14:55:52.428162+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25834,14 +25835,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T15:31:07.659394+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T15:35:53.984907+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25850,14 +25851,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T16:10:48.526617+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T16:16:17.544556+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25866,14 +25867,14 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T16:50:53.560808+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
+        "at": "2026-12-07T16:55:58.283232+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
         "event": "unchanged",
         "first_publication_rows": 0,
         "http_status": 200,
@@ -25882,46 +25883,46 @@
         "reason": null,
         "recovered_after_unconfirmed": false,
         "rejected_rows": 0,
-        "validated_rows": 3
+        "validated_rows": 2
       },
       {
         "added_keys": [],
         "added_session_count": 0,
-        "at": "2026-12-07T17:31:02.541070+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
-        "event": "unchanged",
-        "first_publication_rows": 0,
-        "http_status": 200,
-        "observation_state": "published",
-        "official_publication_time_known": false,
-        "reason": null,
-        "recovered_after_unconfirmed": false,
-        "rejected_rows": 0,
-        "validated_rows": 3
-      },
-      {
-        "added_keys": [],
-        "added_session_count": 0,
-        "at": "2026-12-07T18:10:48.380239+09:00",
-        "bookable_seat_rows": 3,
-        "date": "20261213",
-        "event": "unchanged",
-        "first_publication_rows": 0,
-        "http_status": 200,
-        "observation_state": "published",
-        "official_publication_time_known": false,
-        "reason": null,
-        "recovered_after_unconfirmed": false,
-        "rejected_rows": 0,
-        "validated_rows": 3
-      },
-      {
-        "added_keys": [],
-        "added_session_count": 0,
-        "at": "2026-12-07T18:50:53.776018+09:00",
+        "at": "2026-12-07T17:35:49.226114+09:00",
         "bookable_seat_rows": 0,
-        "date": "20261213",
+        "date": "20261212",
+        "event": "unconfirmed",
+        "first_publication_rows": 0,
+        "http_status": 502,
+        "observation_state": "unknown",
+        "official_publication_time_known": false,
+        "reason": "invalid_or_empty_response",
+        "recovered_after_unconfirmed": false,
+        "rejected_rows": 0,
+        "validated_rows": 0
+      },
+      {
+        "added_keys": [],
+        "added_session_count": 0,
+        "at": "2026-12-07T18:16:02.370438+09:00",
+        "bookable_seat_rows": 2,
+        "date": "20261212",
+        "event": "recovered",
+        "first_publication_rows": 0,
+        "http_status": 200,
+        "observation_state": "published",
+        "official_publication_time_known": false,
+        "reason": null,
+        "recovered_after_unconfirmed": true,
+        "rejected_rows": 0,
+        "validated_rows": 2
+      },
+      {
+        "added_keys": [],
+        "added_session_count": 0,
+        "at": "2026-12-07T18:55:53.174622+09:00",
+        "bookable_seat_rows": 0,
+        "date": "20261212",
         "event": "unconfirmed",
         "first_publication_rows": 0,
         "http_status": 502,
@@ -25933,20 +25934,19 @@
         "validated_rows": 0
       }
     ],
-    "last_probe_date": "20261213",
-    "last_request_at": "2026-12-07T18:50:53.776018+09:00",
+    "last_probe_date": "20261212",
+    "last_request_at": "2026-12-07T18:55:53.174622+09:00",
     "last_status": 502,
-    "last_unqualified_at": "2026-12-07T18:50:53.776018+09:00",
+    "last_unqualified_at": "2026-12-07T18:55:53.174622+09:00",
     "last_valid_rows": 0,
     "observed_keys": [
-      "30001783|0128|20261213|2026121301282|12:00",
-      "30001783|0128|20261213|2026121301283|15:00",
-      "87298|0128|20261213|2026121301283|16:30"
+      "30001783|0128|20261212|2026121201282|12:00",
+      "30001783|0128|20261212|2026121201283|15:00"
     ],
-    "qualified_at": "2026-12-05T05:20:52.957904+09:00",
+    "qualified_at": "2026-12-04T15:25:50.796427+09:00",
     "scheduler_version": 2,
-    "started_at": "2026-12-05T00:01:01.580741+09:00",
-    "successful_observations": 72,
+    "started_at": "2026-12-04T00:01:19.670194+09:00",
+    "successful_observations": 80,
     "transition_from_unqualified": false,
     "version": 2
   },
