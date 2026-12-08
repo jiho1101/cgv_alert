@@ -109,6 +109,16 @@ assert.throws(() => independentSnapshotRows(
 ), /manifest stale/);
 console.log("WORKER_INDEPENDENT_FALLBACK_TEST PASS: identity, seats, duplicate, URL, staleness");
 
+import { emergencyObservationItems } from "./worker.js";
+{
+  const rows = ["stale-zero", "new-open", "known"].map(key =>
+    ({key, bookable: key === "new-open"}));
+  const known = new Set(["known"]);
+  assert.deepEqual(emergencyObservationItems(rows, "watch", known, true)
+    .map(r => [r.key, r.bookable, r.delivered]),
+    [["new-open", true, false], ["known", false, true]]);
+  assert.equal(emergencyObservationItems(rows, "watch", known, false)[0].key, "stale-zero");
+}
 /* Regression: a stalled D1 write or failed third-party feed must not hold up
    the 5-minute GitHub dispatch. No real network, state, or Discord calls. */
 import worker from "./worker.js";

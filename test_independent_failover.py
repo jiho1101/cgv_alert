@@ -101,6 +101,55 @@ class IndependentFailoverTests(unittest.TestCase):
                 self.assertEqual(len(after["seen"][target_id]), 1)
 
 
+    def test_stale_fallback_zero_does_not_suppress_first_live_opening(self):
+        day = "20991218"
+        target = {"id": "watch", "enabled": True, "label": "영화 A",
+                  "theater_code": "0128", "theater_name": "CGV 울산삼산",
+                  "movie_aliases": ["영화 A"], "require_sale_open": True,
+                  "min_remaining_seats": 1, "date_range": {"start": day, "end": day},
+                  "scan_strategy": {"priority_range": {"start": day, "end": day}}}
+        base = {"movie_code": "M1", "movie_name": "영화 A",
+                "theater_code": "0128", "play_date": day, "start_time": "10:20",
+                "schedule_id": day + "01281", "total_seats": 100}
+        stale = {"rows": [{**base, "remaining_seats": 0}],
+                 "snapshot_age_seconds": 1849, "source_age_seconds": 2000}
+        failed = {"accepted": False, "status": 502, "state": "invalid_structure",
+                  "rows": []}
+        live_closed = {**base, "schedule_id": day + "01282", "start_time": "12:20",
+                       "remaining_seats": 0}
+        live_rows = [{**base, "remaining_seats": 80}, live_closed]
+        live = {"accepted": True, "status": 200, "rows": live_rows,
+                "inspection": checker.public_inspect_rows(live_rows)}
+        with tempfile.TemporaryDirectory() as tmp:
+            config, state, runtime = (Path(tmp) / x for x in
+                                      ("config.json", "state.json", "runtime.json"))
+            config.write_text(json.dumps({"targets": [target]}), encoding="utf-8")
+            state.write_text(json.dumps({"version": 2, "seen": {}, "fallback_seen": {}}))
+            with (
+                patch.object(checker, "CONFIG_PATH", config),
+                patch.object(checker, "STATE_PATH", state),
+                patch.object(checker, "RUNTIME_STATUS_PATH", runtime),
+                patch.object(checker, "planned_dates", return_value=[day]),
+                patch.object(checker, "_fetch_priority_public_with_retry",
+                             side_effect=[failed, live, live]),
+                patch.object(checker, "read_cinema_snapshot", return_value=stale),
+                patch.object(checker, "merge_emergency_seen_from_worker", return_value=False),
+                patch.object(checker, "send_health_message", return_value=False),
+                patch.object(checker, "send_discord_embeds", side_effect=acknowledge_embeds) as send,
+            ):
+                checker.run_checker()
+                send.assert_not_called()
+                self.assertEqual(json.loads(state.read_text())["notification_observed"]["watch"], {})
+                checker.run_checker()
+                send.assert_called_once()
+                saved = json.loads(state.read_text())
+                self.assertEqual(len(saved["seen"]["watch"]), 1)
+                self.assertTrue(saved["seen"]["watch"][0].endswith("|10:20"))
+                self.assertIn(False, saved["notification_observed"]["watch"].values())
+                live_closed["remaining_seats"] = 90
+                checker.run_checker()
+                send.assert_called_once()  # Live sold-out -> seat-only change still silent.
+
     def test_http_200_primary_missing_movie_crosschecks_independent_once(self):
         """Primary HTTP 200 is not proof its timetable includes every new session."""
         target_id = "avengers-doomsday-ulsan-samsan"
