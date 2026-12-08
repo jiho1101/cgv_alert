@@ -2290,7 +2290,13 @@ def observe_notification_sessions(state, rows, target, day, movie_code):
     observed = state.setdefault("notification_observed", {}).setdefault(target["id"], {})
     sessions = extract_public_sessions(rows, target, day, movie_code, include_closed=True)
     for row in sessions:
-        observed.setdefault(row["_key"], bool(row["_sale_open_evidence"]))
+        bookable = bool(row["_sale_open_evidence"])
+        # The independent snapshot can lag during a relay outage. Its zero
+        # seats are not evidence that the first live observation was sold out.
+        # Do not permanently suppress a potential new opening on that basis.
+        if row.get("_degraded_source") and not bookable:
+            continue
+        observed.setdefault(row["_key"], bookable)
     save_state(state)
     return sessions
 

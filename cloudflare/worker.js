@@ -1311,6 +1311,14 @@ export async function emergencySendDiscord(env, items) {
   throw error;
 }
 
+// A delayed independent zero must not create a permanent D1 suppression.
+export function emergencyObservationItems(rows, targetId, known, independent) {
+  return rows
+    .filter(row => !independent || row.bookable || known.has(row.key))
+    .map(row => ({key: row.key, target_id: targetId,
+      bookable: row.bookable, delivered: known.has(row.key)}));
+}
+
 export async function performEmergencyCheck(env, dryRun = false, independentOnly = false) {
   const statusRow = await getState(env, "status");
   const status = statusRow?.value;
@@ -1369,8 +1377,9 @@ export async function performEmergencyCheck(env, dryRun = false, independentOnly
       let fresh = sessions.filter((session) => !base.has(session.key));
       if (!dryRun) {
         const all = emergencySessions(page.rows, target, true);
-        const items = all.map(row => ({key:row.key, target_id:target.id,
-          bookable:row.bookable, delivered:base.has(row.key)}));
+        const items = emergencyObservationItems(
+          all, target.id, base, page.source === "independent_static",
+        );
         const blocked = new Set();
         for(let start=0;start<items.length;start+=20){
           const observed=await deliveryOperation(env,{op:"observe",items:items.slice(start,start+20)});
