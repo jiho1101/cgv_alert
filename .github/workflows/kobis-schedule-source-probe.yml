@@ -2,14 +2,16 @@ name: KOBIS schedule-only backup monitor
 on:
   workflow_dispatch:
   schedule:
-    # Every three hours, 00:17/03:17/.../21:17 KST.
-    - cron: '17 */3 * * *'
+    # During the source outage, check at :17 each hour. KOBIS publishes
+    # schedule data in batches; this is not a real-time booking source.
+    - cron: '17 * * * *'
   push:
     branches: [main]
     paths:
       - ".github/workflows/kobis-schedule-source-probe.yml"
       - "kobis_schedule_monitor.py"
       - "test_kobis_schedule_monitor.py"
+      - "config.json"
 permissions:
   contents: write
 concurrency:
