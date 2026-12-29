@@ -61,6 +61,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      PUBLIC_RELAY_RETIRED: "1"
 
     steps:
       - name: Checkout repository
@@ -89,6 +91,24 @@ jobs:
       - name: Test independent timetable fallback
         if: github.event_name == 'push'
         run: python -m unittest -v test_moviebara_fallback.py test_independent_failover.py test_collection_outcome.py test_verified_feed.py test_cgv_first_party_publisher.py test_cgv_payload_contract.py test_production_shadow.py test_source_transition_canary.py test_due_date_collection.py test_notification_delivery.py
+
+      - name: Prove retired relay sends no network request
+        if: github.event_name == 'push' && env.PUBLIC_RELAY_RETIRED == '1'
+        env:
+          CGV_PUBLIC_RELAY_RETIRED: "1"
+        run: |
+          python - <<'PY'
+          from datetime import datetime
+          from unittest.mock import patch
+          from checker import _fetch_public_page_impl, _public_failure_reason, KST
+          with patch("checker.requests.get", side_effect=AssertionError("retired relay network call")) as get:
+              result = _fetch_public_page_impl({}, "0128", "20270104", datetime.now(KST))
+              assert result["state"] == "supplier_retired"
+              assert result["accepted"] is False and not result["rows"]
+              assert "서비스 종료" in _public_failure_reason(result)
+              get.assert_not_called()
+          print("Retired public relay safely skipped; no false collection success")
+          PY
 
       - name: Check Cloudflare Worker syntax
         if: github.event_name == 'push'
@@ -136,6 +156,7 @@ jobs:
       - name: Check configured alerts
         run: python checker.py
         env:
+          CGV_PUBLIC_RELAY_RETIRED: ${{ env.PUBLIC_RELAY_RETIRED }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -154,11 +175,11 @@ jobs:
       # per-date first publication and session additions in the existing state,
       # without changing production watch dates, seen keys or sending alerts.
       - name: Track real near-future relay publication transition (read-only)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && env.PUBLIC_RELAY_RETIRED != '1'
         run: python source_transition_canary.py
 
       - name: Validate actual published sessions through isolated production engine
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && env.PUBLIC_RELAY_RETIRED != '1'
         continue-on-error: true
         run: |
           task_date=$(python - <<'PYDATE'
