@@ -256,7 +256,7 @@ jobs:
           retention-days: 7
 
       - name: Verify Cloudflare Worker runtime
-        if: github.event_name == 'push'
+        if: always() && github.event_name == 'push'
         continue-on-error: true
         env:
           STATUS_API_TOKEN: ${{ secrets.STATUS_API_TOKEN }}
@@ -265,8 +265,24 @@ jobs:
           import os
           import time
           import json
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
 
           import requests
+
+          # Compare the deployed D1 status with this run's real config, not
+          # the two historical movie targets. Missing status must fail closed.
+          config = json.load(open("config.json", encoding="utf-8"))
+          snapshot = json.load(open("runtime_status.json", encoding="utf-8"))
+          configured = {str(t["id"]) for t in config.get("targets", []) if t.get("enabled")}
+          targets = snapshot.get("targets")
+          if not isinstance(targets, list) or {str(t["id"]) for t in targets} != configured:
+              raise SystemExit("Runtime snapshot does not match active configuration")
+          today = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d")
+          expected_targets = len(targets)
+          expected_priority = sum(sum(str(day) >= today for day in t.get("priority_dates", [])) for t in targets)
+          snapshot_at = datetime.fromisoformat(snapshot["last_run_at"].replace("Z", "+00:00"))
+          print(f"Expected live config: targets={expected_targets}, priority_targets={expected_priority}")
 
           url = "https://cgv-alert-trigger.choi1101jh.workers.dev/api/runtime-check"
           expected_version = "29"
@@ -310,6 +326,8 @@ jobs:
                   live_status_present = live_config.get("status_present") is True
                   live_targets = int(live_config.get("target_count") or 0)
                   live_priority = int(live_config.get("eligible_priority_count") or 0)
+                  updated = live_config.get("status_updated_at")
+                  fresh_status = bool(updated) and datetime.fromisoformat(str(updated).replace("Z", "+00:00")) >= snapshot_at
                   print(
                       "Cloudflare emergency CONFIG LIVE · "
                       f"status_present={live_status_present} · "
@@ -356,8 +374,9 @@ jobs:
                       and independent_backup
                       and cron_dedupe_enabled
                       and live_status_present
-                      and live_targets >= 2
-                      and live_priority >= 2
+                      and fresh_status
+                      and live_targets == expected_targets
+                      and live_priority == expected_priority
                   ):
                       receipt = requests.post(
                           "https://cgv-alert-trigger.choi1101jh.workers.dev/api/delivery",
@@ -370,7 +389,7 @@ jobs:
                           raise requests.RequestException("delivery journal not ready")
                       print("DELIVERY_JOURNAL_LIVE " + json.dumps(journal, ensure_ascii=False))
                       print(
-                          "Cloudflare Worker v29 + 2 live emergency targets confirmed (data freshness still unverified)"
+                          f"Cloudflare Worker v{version} + {live_targets} live targets / {live_priority} priority dates confirmed (data freshness still unverified)"
                       )
                       raise SystemExit(0)
               except requests.RequestException as exc:
@@ -396,15 +415,23 @@ jobs:
           PY
 
       - name: Verify Cloudflare emergency fallback
-        if: github.event_name == 'push'
+        if: always() && github.event_name == 'push'
         continue-on-error: true
         env:
           STATUS_API_TOKEN: ${{ secrets.STATUS_API_TOKEN }}
         run: |
           python - <<'PY'
           import os
+          import json
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
           import requests
 
+          snapshot = json.load(open("runtime_status.json", encoding="utf-8"))
+          today = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d")
+          if not any(str(day) >= today for t in snapshot["targets"] for day in t.get("priority_dates", [])):
+              print("Emergency smoke not applicable: no active priority dates")
+              raise SystemExit(0)
           token = os.environ.get("STATUS_API_TOKEN", "").strip()
           if not token:
               print("STATUS_API_TOKEN secret is missing; emergency smoke skipped.")
@@ -434,7 +461,7 @@ jobs:
           PY
 
       - name: Verify independent source from deployed Cloudflare Worker
-        if: github.event_name == 'push'
+        if: always() && github.event_name == 'push'
         continue-on-error: true
         env:
           STATUS_API_TOKEN: ${{ secrets.STATUS_API_TOKEN }}
