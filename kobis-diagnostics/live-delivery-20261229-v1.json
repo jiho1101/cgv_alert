@@ -8,5 +8,10 @@
   "observed_at_kst": "2026-12-29 12:21:08",
   "actual_schedule_detected": true,
   "booking_open_proven": false,
-  "status": "claimed"
+  "status": "message_verified",
+  "http_status": 200,
+  "message_id_sha256": "0ac8099d39db850e7b5a66da0351e1dbe383514d81e2d355b0bc311e26523e6d",
+  "message_confirmed": true,
+  "readback_http_status": 200,
+  "message_readback_verified": true
 }
