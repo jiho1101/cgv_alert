@@ -1,5 +1,46 @@
 {
-  "targets": [],
+  "targets": [
+    {
+      "id": "your-name-2027-ulsan-samsan",
+      "enabled": true,
+      "label": "너의 이름은.",
+      "theater_code": "0128",
+      "theater_name": "CGV 울산삼산",
+      "date_range": {
+        "start": "20270104",
+        "end": "20270104"
+      },
+      "movie_aliases": [
+        "너의 이름은.",
+        "너의 이름은. 4K",
+        "너의 이름은. 4K 리마스터링",
+        "너의 이름은. 리마스터링",
+        "너의 이름은. 10주년",
+        "너의 이름은. 10주년 기념",
+        "너의 이름은. 10주년 기념 4K 리마스터링",
+        "너의 이름은. 4K 리마스터",
+        "너의 이름은. (자막)",
+        "너의 이름은. (더빙)",
+        "너의 이름은. 4K 리마스터링 (자막)",
+        "너의 이름은. 4K 리마스터링 (더빙)",
+        "Your Name."
+      ],
+      "screen_keywords": [],
+      "require_sale_open": true,
+      "min_remaining_seats": 1,
+      "scan_strategy": {
+        "priority_range": {
+          "start": "20270104",
+          "end": "20270104"
+        },
+        "fast_mode_from": "20261229",
+        "preopen_priority_interval_minutes": 5,
+        "preopen_full_interval_minutes": 5,
+        "priority_interval_minutes": 5,
+        "full_interval_minutes": 5
+      }
+    }
+  ],
   "request": {
     "timeout_seconds": 15
   }
