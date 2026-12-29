@@ -24100,24 +24100,8 @@
       },
       "0128|20270104": {
         "date": "20270104",
-        "failed_or_unconfirmed_observations": 89,
+        "failed_or_unconfirmed_observations": 90,
         "history": [
-          {
-            "added_keys": [],
-            "added_session_count": 0,
-            "at": "2026-12-28T22:05:47.787232+09:00",
-            "bookable_seat_rows": 0,
-            "date": "20270104",
-            "event": "unconfirmed",
-            "first_publication_rows": 0,
-            "http_status": null,
-            "observation_state": "unknown",
-            "official_publication_time_known": false,
-            "reason": "ConnectionError: HTTPSConnectionPool(host='mcp.aka.page', port=443): Max retries exceeded with url: /api/cgv/timetable?playDate=20270104&theaterCode=0128&limit=200 (Caused by NameResolutionError(\"HTTPSConnection(host='mcp.aka.page', port=443): Failed to resolve 'mcp.aka.page' ([Errno -2] Name or service not known)\"))",
-            "recovered_after_unconfirmed": false,
-            "rejected_rows": 0,
-            "validated_rows": 0
-          },
           {
             "added_keys": [],
             "added_session_count": 0,
@@ -24421,17 +24405,33 @@
             "recovered_after_unconfirmed": false,
             "rejected_rows": 0,
             "validated_rows": 0
+          },
+          {
+            "added_keys": [],
+            "added_session_count": 0,
+            "at": "2026-12-29T10:50:17.638549+09:00",
+            "bookable_seat_rows": 0,
+            "date": "20270104",
+            "event": "unconfirmed",
+            "first_publication_rows": 0,
+            "http_status": null,
+            "observation_state": "unknown",
+            "official_publication_time_known": false,
+            "reason": "invalid_structure",
+            "recovered_after_unconfirmed": false,
+            "rejected_rows": 0,
+            "validated_rows": 0
           }
         ],
-        "last_attempt_at": "2026-12-29T10:47:54.318796+09:00",
+        "last_attempt_at": "2026-12-29T10:50:17.638549+09:00",
         "last_observation_state": "unknown",
-        "last_run_id": "52427856038:1",
+        "last_run_id": "52428219310:1",
         "last_status": null,
-        "last_unconfirmed_at": "2026-12-29T10:47:54.318796+09:00",
+        "last_unconfirmed_at": "2026-12-29T10:50:17.638549+09:00",
         "latest": {
           "added_keys": [],
           "added_session_count": 0,
-          "at": "2026-12-29T10:47:54.318796+09:00",
+          "at": "2026-12-29T10:50:17.638549+09:00",
           "bookable_seat_rows": 0,
           "date": "20270104",
           "event": "unconfirmed",
@@ -25239,28 +25239,16 @@
   "health": {
     "pages": {},
     "run_warning": {
-      "alerted": true,
-      "alerted_at": "2026-10-13T00:30:35.083258+09:00",
-      "first_failure_at": "2026-10-13T00:00:30.179298+09:00",
+      "alerted": false,
+      "first_failure_at": "2026-12-29T10:50:17.638549+09:00",
       "page_ids": [
-        "0128|20261218",
-        "0128|20261219",
-        "0128|20261220",
-        "0128|20261221",
-        "0128|20261222",
-        "0128|20261223",
-        "0128|20261224",
-        "0128|20261225",
-        "0128|20261226",
-        "0128|20261227",
-        "0128|20261228",
-        "0128|20261229",
-        "0128|20261230",
-        "0128|20261231",
         "0128|20270104"
       ],
-      "state": "failed"
-    }
+      "state": "pending"
+    },
+    "watch_scope": [
+      "your-name-2027-ulsan-samsan|0128|20270104"
+    ]
   },
   "notification_observed": {
     "avengers-doomsday-ulsan-samsan": {
