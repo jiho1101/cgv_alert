@@ -24100,24 +24100,8 @@
       },
       "0128|20270104": {
         "date": "20270104",
-        "failed_or_unconfirmed_observations": 135,
+        "failed_or_unconfirmed_observations": 136,
         "history": [
-          {
-            "added_keys": [],
-            "added_session_count": 0,
-            "at": "2026-12-29T12:30:45.478383+09:00",
-            "bookable_seat_rows": 0,
-            "date": "20270104",
-            "event": "unconfirmed",
-            "first_publication_rows": 0,
-            "http_status": null,
-            "observation_state": "unknown",
-            "official_publication_time_known": false,
-            "reason": "supplier_retired",
-            "recovered_after_unconfirmed": false,
-            "rejected_rows": 0,
-            "validated_rows": 0
-          },
           {
             "added_keys": [],
             "added_session_count": 0,
@@ -24421,17 +24405,33 @@
             "recovered_after_unconfirmed": false,
             "rejected_rows": 0,
             "validated_rows": 0
+          },
+          {
+            "added_keys": [],
+            "added_session_count": 0,
+            "at": "2026-12-29T14:10:55.937494+09:00",
+            "bookable_seat_rows": 0,
+            "date": "20270104",
+            "event": "unconfirmed",
+            "first_publication_rows": 0,
+            "http_status": null,
+            "observation_state": "unknown",
+            "official_publication_time_known": false,
+            "reason": "supplier_retired",
+            "recovered_after_unconfirmed": false,
+            "rejected_rows": 0,
+            "validated_rows": 0
           }
         ],
-        "last_attempt_at": "2026-12-29T14:05:46.825746+09:00",
+        "last_attempt_at": "2026-12-29T14:10:55.937494+09:00",
         "last_observation_state": "unknown",
-        "last_run_id": "52453700383:1",
+        "last_run_id": "52454349095:1",
         "last_status": null,
-        "last_unconfirmed_at": "2026-12-29T14:05:46.825746+09:00",
+        "last_unconfirmed_at": "2026-12-29T14:10:55.937494+09:00",
         "latest": {
           "added_keys": [],
           "added_session_count": 0,
-          "at": "2026-12-29T14:05:46.825746+09:00",
+          "at": "2026-12-29T14:10:55.937494+09:00",
           "bookable_seat_rows": 0,
           "date": "20270104",
           "event": "unconfirmed",
@@ -25719,7 +25719,8 @@
       "0128|20261230|dune-part-three-ulsan-samsan|public|30001790|2026123001284|17:45": true,
       "0128|20261230|dune-part-three-ulsan-samsan|public|30001790|2026123001285|20:50": true,
       "0128|20261230|dune-part-three-ulsan-samsan|public|30001790|2026123001286|23:55": true
-    }
+    },
+    "your-name-2027-ulsan-samsan": {}
   },
   "production_shadow": {
     "at": "2026-12-29T14:00:47.936056+09:00",
