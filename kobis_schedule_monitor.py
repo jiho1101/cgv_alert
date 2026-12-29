@@ -14,6 +14,8 @@ import unicodedata
 from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
+from discord_receipt import post_waited, public_receipt, readback_message, valid_webhook
+
 KST = ZoneInfo("Asia/Seoul")
 SOURCE = "https://www.kobis.or.kr/kobis/business/mast/thea/findTheaterSchedule.do"
 ROBOTS = "https://www.kobis.or.kr/robots.txt"
@@ -387,6 +389,8 @@ def notify(target, day, result, ledger, requests, webhook):
         return "not_eligible"
     if not webhook:
         return "webhook_missing"
+    if not valid_webhook(webhook):
+        return "webhook_invalid"
     current = ledger.read("config.json")
     if not current:
         return "current_config_unavailable"
@@ -399,22 +403,28 @@ def notify(target, day, result, ledger, requests, webhook):
     sha, record, new, reservation = reserve_showtimes(ledger, path, target, day, result, now)
     if not sha:
         return reservation
+    content = message(target, day, result["observed_at"], new)
     try:
-        r = requests.post(webhook, params={"wait": "true"}, json={
-            "content": message(target, day, result["observed_at"], new),
-            "allowed_mentions": {"parse": []},
-        }, timeout=15)
+        r, receipt = post_waited(requests, webhook, {
+            "content": content, "allowed_mentions": {"parse": []},
+        })
         status = r.status_code
-        record["delivery"] = "delivered" if status in (200, 204) else (
-            "rate_limited" if status == 429 else "explicit_or_uncertain_rejection")
+        record.update(public_receipt(receipt))
         record["discord_http_status"] = status
-        if status == 200:
+        record["delivery"] = (
+            "rate_limited" if status == 429 else
+            "accepted_unverified_no_retry" if status in (200, 204) else
+            "explicit_or_uncertain_rejection"
+        )
+        if receipt["message_confirmed"]:
             try:
-                message_id = str(r.json().get("id") or "")
-                if re.fullmatch(r"[0-9]{15,25}", message_id):
-                    record["discord_message_id"] = message_id
-            except (AttributeError, ValueError, TypeError):
-                pass
+                record.update(readback_message(requests, webhook, receipt["message_id"], content))
+            except (requests.exceptions.RequestException, ValueError):
+                record["message_readback_verified"] = False
+            record["delivery"] = (
+                "delivered_verified" if record.get("message_readback_verified") else
+                "acknowledged_readback_unverified_no_retry"
+            )
         if status == 429:
             # Explicit rejection is the only safe automatic retry: no message
             # could have been accepted. Honour Retry-After, at least 15 min.

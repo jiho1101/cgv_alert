@@ -1,4 +1,5 @@
 import unittest
+import requests
 import copy
 import tempfile
 from pathlib import Path
@@ -7,6 +8,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import kobis_schedule_monitor as monitor
+
+WEBHOOK = "https://discord.com/api/webhooks/123456789012345678/test-only"
+MID = "123456789012345679"
 
 
 class MonitorTests(unittest.TestCase):
@@ -105,12 +109,15 @@ class MonitorTests(unittest.TestCase):
         result["observed_at"] = "TEST"
         ledger = self.memory_ledger()
         req = Mock()
-        req.post.return_value = SimpleNamespace(status_code=200, json=lambda: {"id": "123456789012345678"})
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "delivered")
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "already_claimed_or_conflict")
+        req.exceptions = requests.exceptions
+        req.post.return_value = SimpleNamespace(status_code=200, json=lambda: {"id": MID})
+        req.get.side_effect = lambda *args, **kw: SimpleNamespace(
+            status_code=200, json=lambda: {"id": MID, "content": req.post.call_args.kwargs["json"]["content"]})
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "delivered_verified")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "already_claimed_or_conflict")
         newer = monitor.summarize("8층 6관\n너의 이름은. 4K 리마스터링(디지털)\n18:00\n21:00", self.target)
         newer["observed_at"] = "TEST2"
-        self.assertEqual(monitor.notify(self.target, self.day, newer, ledger, req, "fake"), "delivered")
+        self.assertEqual(monitor.notify(self.target, self.day, newer, ledger, req, WEBHOOK), "delivered_verified")
         self.assertEqual(req.post.call_count, 2)
         payload = req.post.call_args.kwargs["json"]
         self.assertIn("상영시간표 발견", payload["content"])
@@ -120,25 +127,29 @@ class MonitorTests(unittest.TestCase):
         record = ledger.read(monitor.marker_path(self.target, self.day))[1]
         self.assertFalse(record["booking_open_proven"])
         self.assertEqual(len(record["claimed_session_keys"]), 2)
-        self.assertEqual(record["discord_message_id"], "123456789012345678")
+        self.assertNotIn("discord_message_id", record)
+        self.assertNotIn(MID, str(record))
+        self.assertTrue(record["message_readback_verified"])
+        self.assertEqual(req.get.call_count, 2)
+        self.assertFalse(req.post.call_args.kwargs["allow_redirects"])
 
     def test_target_disabled_or_replaced_no_send(self):
         result = monitor.summarize("8층 6관\n너의 이름은.(디지털)\n18:00", self.target)
         ledger = self.memory_ledger()
         req = Mock()
         ledger.files["config.json"] = ("cfg2", {"targets": []})
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "target_changed_no_alert")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "target_changed_no_alert")
         ledger.files["config.json"] = ("cfg3", {"targets": [dict(self.target, label="다른 작품")]})
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "target_changed_no_alert")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "target_changed_no_alert")
         req.post.assert_not_called()
 
     def test_ambiguous_date_and_no_signal_no_send(self):
         ledger, req = self.memory_ledger(), Mock()
         result = monitor.result_for(self.target, self.day, "8층 6관\n너의 이름은.(디지털)\n18:00", True, "TEST")
         self.assertEqual(result["status"], "ambiguous_date_unconfirmed")
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "not_eligible")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "not_eligible")
         self.assertEqual(monitor.notify(self.target, self.day, monitor.summarize("", self.target),
-                                        ledger, req, "fake"), "not_eligible")
+                                        ledger, req, WEBHOOK), "not_eligible")
         req.post.assert_not_called()
 
     def test_rate_limit_releases_only_batch_and_respects_backoff(self):
@@ -146,16 +157,48 @@ class MonitorTests(unittest.TestCase):
         result = monitor.summarize("8층 6관\n너의 이름은.(디지털)\n18:00", self.target)
         result["observed_at"] = "TEST"
         req.post.return_value = SimpleNamespace(status_code=429, headers={"Retry-After": "3600"})
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "rate_limited")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "rate_limited")
         path = monitor.marker_path(self.target, self.day)
         sha, record = ledger.read(path)
         self.assertEqual(record["claimed_session_keys"], [])
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "rate_limit_backoff")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "rate_limit_backoff")
         self.assertEqual(req.post.call_count, 1)
         record["retry_not_before"] = (datetime.now(monitor.KST) - timedelta(seconds=1)).isoformat()
         ledger.write(path, record, sha)
         req.post.return_value = SimpleNamespace(status_code=204)
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "delivered")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "accepted_unverified_no_retry")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "already_claimed_or_conflict")
+
+    def test_unverified_and_ambiguous_never_replay(self):
+        result = monitor.summarize("8층 6관\n너의 이름은.(디지털)\n18:00", self.target)
+        result["observed_at"] = "TEST"
+        for scenario, expected in [
+            ("malformed", "accepted_unverified_no_retry"),
+            ("mismatch", "acknowledged_readback_unverified_no_retry"),
+            ("get_timeout", "acknowledged_readback_unverified_no_retry"),
+            ("post_timeout", "uncertain_no_retry"),
+        ]:
+            with self.subTest(scenario=scenario):
+                ledger, req = self.memory_ledger(), Mock()
+                req.exceptions = requests.exceptions
+                req.post.return_value = SimpleNamespace(
+                    status_code=200, json=lambda: {"id": "" if scenario == "malformed" else MID})
+                req.get.return_value = SimpleNamespace(status_code=200, json=lambda: {"id": MID, "content": "wrong"})
+                if scenario == "get_timeout":
+                    req.get.side_effect = requests.exceptions.ReadTimeout
+                if scenario == "post_timeout":
+                    req.post.side_effect = requests.exceptions.ReadTimeout
+                self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), expected)
+                self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "already_claimed_or_conflict")
+                req.post.assert_called_once()
+                self.assertNotIn(MID, str(ledger.read(monitor.marker_path(self.target, self.day))))
+
+    def test_invalid_webhook_never_claims_or_sends(self):
+        result = monitor.summarize("8층 6관\n너의 이름은.(디지털)\n18:00", self.target)
+        ledger, req = self.memory_ledger(), Mock()
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "https://evil.example/api/webhooks/12/x"), "webhook_invalid")
+        self.assertIsNone(ledger.read(monitor.marker_path(self.target, self.day)))
+        req.post.assert_not_called()
 
     def test_preserves_legacy_claim_and_cas_conflict(self):
         result = monitor.summarize("8층 6관\n너의 이름은.(디지털)\n18:00", self.target)
@@ -163,10 +206,10 @@ class MonitorTests(unittest.TestCase):
         ledger, req = self.memory_ledger(), Mock()
         path = monitor.marker_path(self.target, self.day)
         ledger.write(path, {"delivery": "delivered"})
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "legacy_claim_preserved")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "legacy_claim_preserved")
         ledger = self.memory_ledger()
         ledger.write = Mock(return_value=None)
-        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, "fake"), "already_claimed_or_conflict")
+        self.assertEqual(monitor.notify(self.target, self.day, result, ledger, req, WEBHOOK), "already_claimed_or_conflict")
         req.post.assert_not_called()
 
     def test_shared_collection_one_sweep_for_many_targets(self):

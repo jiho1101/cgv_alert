@@ -1,10 +1,9 @@
 name: KOBIS schedule-only backup monitor
 on:
   workflow_dispatch:
-  schedule:
-    # One bounded seven-day cinema sweep, regardless of target count.
-    # KOBIS publishes in batches; this is not real-time booking confirmation.
-    - cron: '7,22,37,52 * * * *'
+  # Automatic quarter-hour dispatch comes from the proven CGV Alert
+  # Cloudflare Cron workflow; GitHub's standalone schedule did not run.
+  # Keep manual and change-triggered probes without a second polling timer.
   push:
     branches: [main]
     paths:
@@ -23,10 +22,10 @@ jobs:
     timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
-      - name: Check schedule-only alert safeguards
-        run: python -m unittest -v test_kobis_schedule_monitor
       - name: Install existing project dependencies
         run: python -m pip -q install -r requirements.txt
+      - name: Check schedule-only alert safeguards
+        run: python -m unittest -v test_kobis_schedule_monitor test_discord_receipt
       - name: Verify Discord webhook identity without sending a test notification
         if: github.event_name == 'push'
         continue-on-error: true

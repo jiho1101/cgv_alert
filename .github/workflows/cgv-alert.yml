@@ -58,6 +58,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  dispatch-kobis-backup:
+    # Reuse the proven Cloudflare Cron dispatch. Quarter-hour timestamps
+    # are selected from the scheduled instant, never the delayed runner clock.
+    # The independent backup is dispatched, not awaited; the 5-minute
+    # booking checker is never held open by a slow KOBIS browser sweep.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.cron_scheduled_utc != '' &&
+      (contains(inputs.cron_scheduled_utc, ':00:') ||
+       contains(inputs.cron_scheduled_utc, ':15:') ||
+       contains(inputs.cron_scheduled_utc, ':30:') ||
+       contains(inputs.cron_scheduled_utc, ':45:'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch independently bounded KOBIS sweep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API_URL: ${{ github.api_url }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          # workflow_dispatch is supported for GitHub's own workflow token.
+          # Never retry an uncertain dispatch or print the credential.
+          status=$(curl --silent --show-error --max-time 15 \
+            -o /dev/null -w '%{http_code}' \
+            -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            --data '{"ref":"main"}' \
+            "$API_URL/repos/$REPOSITORY/actions/workflows/kobis-schedule-source-probe.yml/dispatches")
+          echo "KOBIS_DISPATCH_HTTP $status"
+          test "$status" = 204
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5

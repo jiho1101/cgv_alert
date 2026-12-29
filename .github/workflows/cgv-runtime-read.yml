@@ -25,6 +25,8 @@ jobs:
         run: |
           python - <<'PY'
           import json, os, requests, time
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
           from pathlib import Path
           token = os.environ.get("STATUS_API_TOKEN", "").strip()
           if not token:
@@ -50,7 +52,28 @@ jobs:
           print("REAL_WORKER_RUNTIME", json.dumps(result, ensure_ascii=False))
           assert data.get("ok") is True and str(data.get("version")) == "29"
           assert config.get("status_present") is True
-          assert config.get("target_count") == 2 and config.get("eligible_priority_count") == 2
+          # Do not compare the deployed worker with obsolete historical targets.
+          today = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d")
+          active = []
+          expected_priority = 0
+          for target in json.loads(Path("config.json").read_text(encoding="utf-8")).get("targets", []):
+              if not target.get("enabled"):
+                  continue
+              span = target.get("date_range") or {}
+              first, last = str(span.get("start", target.get("date", ""))), str(span.get("end", target.get("date", "")))
+              if not first or not last:
+                  raise ValueError("invalid configured date range")
+              if last < today:
+                  continue
+              active.append(target["id"])
+              priority = (target.get("scan_strategy") or {}).get("priority_range") or {}
+              start = max(first, str(priority.get("start", first)), today)
+              end = min(last, str(priority.get("end", last)))
+              if start <= end:
+                  expected_priority += (datetime.strptime(end, "%Y%m%d") - datetime.strptime(start, "%Y%m%d")).days + 1
+          print(f"EXPECTED_LIVE_SCOPE targets={len(active)} priority_dates={expected_priority}")
+          assert config.get("target_count") == len(active)
+          assert config.get("eligible_priority_count") == expected_priority
           print("WORKER_CONFIG_VERIFIED: actual collection health is separate")
           PY
       - name: Collect operating window without changing monitoring state
