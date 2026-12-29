@@ -1,0 +1,65 @@
+name: Source health probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/source-health-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect published snapshot without delivering alerts
+        run: |
+          python -m pip -q install requests
+          python - <<'PY'
+          import hashlib
+          import json
+          import re
+          from collections import Counter
+          from datetime import datetime, timezone
+          import requests
+          from moviebara_fallback import ROOT, _response_json, _utc_datetime, _canonical, MAX_MANIFEST_AGE_SECONDS, MAX_SOURCE_AGE_SECONDS
+          now = datetime.now(timezone.utc)
+          try:
+              with requests.Session() as session:
+                  _, manifest = _response_json(session, "manifest.json")
+                  generated = _utc_datetime(manifest.get("generated_at"), "manifest")
+                  updated = _utc_datetime((manifest.get("source_updated_at") or {}).get("screenings"), "screenings")
+                  age = (now - generated).total_seconds()
+                  source_age = (now - updated).total_seconds()
+                  print(json.dumps({"checked_at": now.isoformat(), "manifest_at": generated.isoformat(), "screenings_at": updated.isoformat(), "manifest_age_seconds": int(age), "source_age_seconds": int(source_age), "fresh": -120 <= age <= MAX_MANIFEST_AGE_SECONDS and -120 <= source_age <= MAX_SOURCE_AGE_SECONDS}))
+                  artifact = manifest["artifacts"]["cinemas/0128.json"]
+                  digest = artifact["sha256"]
+                  assert re.fullmatch(r"[a-f0-9]{64}", digest)
+                  assert artifact["key"] == "objects/" + digest + ".json"
+                  wire, snapshot = _response_json(session, artifact["key"])
+                  assert hashlib.sha256(wire).hexdigest() == digest
+                  assert snapshot["cinema"]["cinema_code"] == "0128" and snapshot["cinema"]["provider"] == "CGV"
+                  rows = []
+                  invalid = 0
+                  for row in snapshot["screenings"]:
+                      try:
+                          rows.append(_canonical(row, "0128"))
+                      except Exception:
+                          invalid += 1
+                  matches = [r for r in rows if r["play_date"] == "20270104" and "너의 이름은" in r["movie_name"]]
+                  print(json.dumps({"rows_by_date": dict(Counter(r["play_date"] for r in rows)), "invalid_rows": invalid, "target_rows": len(matches), "target_seat_positive_rows": sum(r["remaining_seats"] > 0 for r in matches)}, ensure_ascii=False))
+          except Exception as exc:
+              print("snapshot diagnostic failed:", type(exc).__name__, str(exc)[:300])
+          PY
+      - name: Inspect candidate public robots policy (one request)
+        run: |
+          python - <<'PY'
+          import requests
+          try:
+              r = requests.get("https://filmp.kr/robots.txt", timeout=12, allow_redirects=False)
+              print("robots status", r.status_code)
+              if r.status_code == 200:
+                  print(r.text[:3000])
+          except requests.RequestException as exc:
+              print(type(exc).__name__, str(exc)[:200])
+          PY
