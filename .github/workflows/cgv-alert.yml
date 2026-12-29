@@ -262,6 +262,15 @@ jobs:
               print(f"Cloudflare 상태 동기화 경고: {type(exc).__name__}: {exc}")
           PY
 
+      - name: Check KOBIS schedule backup on Discord instant check
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.source == 'discord_manual' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python kobis_schedule_monitor.py --notify
+
       - name: Preserve actual collection outcome
         if: always()
         uses: actions/upload-artifact@v4
@@ -269,6 +278,7 @@ jobs:
           name: cgv-runtime-${{ github.run_id }}
           path: |
             runtime_status.json
+            kobis-schedule-result.json
             latency_trace.json
             live_primary_validation.json
             independent_shadow_sample.json
@@ -606,6 +616,29 @@ jobs:
 
           result_text = "\n".join(result_lines) or "활성 감시 대상이 없습니다."
 
+          backup_path = Path("kobis-schedule-result.json")
+          backup_lines = []
+          if backup_path.exists():
+              try:
+                  backup = json.loads(backup_path.read_text(encoding="utf-8"))
+                  for page in backup.get("results") or []:
+                      if page.get("status") == "schedule_only_observed":
+                          count = len(page.get("matching_showtimes") or [])
+                          backup_lines.append(
+                              f"{page.get('target')} · {page.get('date')} · "
+                              f"영진위 시간표 {count}개 후보 (예매 여부 미확인)"
+                          )
+                      else:
+                          backup_lines.append(f"{page.get('target')} · {page.get('date')} · 시간표 미확정")
+                  if not backup_lines:
+                      backup_lines.append("대상 없음" if backup.get("status") == "skipped_no_supported_target"
+                                          else "영진위 시간표 조회 실패 또는 미확정")
+              except (OSError, ValueError, TypeError):
+                  backup_lines.append("영진위 결과 확인 실패")
+          else:
+              backup_lines.append("영진위 시간표 조회 실패 또는 시간 초과")
+          backup_text = "\n".join(backup_lines)
+
           payload = {
               "embeds": [{
                   "title": "🔎 CGV 즉시확인 완료",
@@ -624,6 +657,7 @@ jobs:
                           "value": result_text[:1024],
                           "inline": False,
                       },
+                      {"name": "영진위 보조 감시", "value": backup_text[:1024], "inline": False},
                       {"name": "최근 오류", "value": str(recent_error)[:1000], "inline": False},
                   ],
                   "footer": {

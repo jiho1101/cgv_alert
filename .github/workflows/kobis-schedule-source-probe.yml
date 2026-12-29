@@ -2,9 +2,9 @@ name: KOBIS schedule-only backup monitor
 on:
   workflow_dispatch:
   schedule:
-    # During the source outage, check at :17 each hour. KOBIS publishes
-    # schedule data in batches; this is not a real-time booking source.
-    - cron: '17 * * * *'
+    # One bounded seven-day cinema sweep, regardless of target count.
+    # KOBIS publishes in batches; this is not real-time booking confirmation.
+    - cron: '7,22,37,52 * * * *'
   push:
     branches: [main]
     paths:
@@ -20,13 +20,40 @@ concurrency:
 jobs:
   read-public-schedule:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
       - name: Check schedule-only alert safeguards
         run: python -m unittest -v test_kobis_schedule_monitor
       - name: Install existing project dependencies
         run: python -m pip -q install -r requirements.txt
+      - name: Verify Discord webhook identity without sending a test notification
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          python - <<'PYHOOK'
+          import os
+          import re
+          from urllib.parse import urlparse
+          import requests
+
+          url = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+          parsed = urlparse(url)
+          if (parsed.scheme != "https" or parsed.hostname not in {"discord.com", "discordapp.com"}
+                  or not re.fullmatch(r"/api(?:/v\d+)?/webhooks/\d+/[^/]+", parsed.path)):
+              raise SystemExit("DISCORD_WEBHOOK_IDENTITY: missing or unsupported webhook URL")
+          try:
+              r = requests.get(url, timeout=12, allow_redirects=False)
+              data = r.json() if r.status_code == 200 else {}
+              valid = bool(data.get("id") and data.get("channel_id"))
+              print(f"DISCORD_WEBHOOK_IDENTITY: HTTP {r.status_code}; valid={valid}; message_sent=false")
+              if not valid:
+                  raise SystemExit(1)
+          except (requests.RequestException, ValueError):
+              raise SystemExit("DISCORD_WEBHOOK_IDENTITY: lookup failed; message_sent=false") from None
+          PYHOOK
       - name: Observe KOBIS and notify only for validated target schedule
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
