@@ -1,0 +1,110 @@
+name: KOBIS schedule source qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/kobis-schedule-source-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  read-public-schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read visible official schedule only (no booking or notification)
+        run: |
+          pip -q install selenium requests
+          python - <<'PY'
+          import json
+          import re
+          import time
+          import urllib.robotparser
+          from datetime import datetime, timedelta
+          from zoneinfo import ZoneInfo
+          import requests
+          from selenium import webdriver
+          from selenium.webdriver.common.by import By
+          from selenium.webdriver.support.ui import WebDriverWait
+          from selenium.webdriver.support import expected_conditions as EC
+
+          url = "https://www.kobis.or.kr/kobis/business/mast/thea/findTheaterSchedule.do"
+          robots = requests.get("https://www.kobis.or.kr/robots.txt", timeout=12, allow_redirects=False)
+          if robots.status_code != 200:
+              raise SystemExit("KOBIS policy unverified; no automated schedule lookup")
+          policy = urllib.robotparser.RobotFileParser()
+          policy.parse(robots.text.splitlines())
+          if not policy.can_fetch("*", url):
+              raise SystemExit("KOBIS policy disallows schedule lookup")
+          if (policy.crawl_delay("*") or 0) > 2:
+              raise SystemExit("KOBIS crawl delay requires a separate qualification plan")
+
+          cfg = json.load(open("config.json", encoding="utf-8"))
+          targets = [x for x in cfg["targets"] if x.get("enabled") and x["theater_code"] == "0128"]
+          if len(targets) != 1:
+              raise SystemExit("Probe scoped to exactly one active Ulsan Samsan target")
+          target = targets[0]
+          today = datetime.now(ZoneInfo("Asia/Seoul")).date()
+          day = datetime.strptime(target["date_range"]["start"], "%Y%m%d").date()
+          days = (day - today).days
+          if not 0 <= days <= 7:
+              raise SystemExit("Target is outside the bounded seven-day qualification horizon")
+
+          opts = webdriver.ChromeOptions()
+          opts.add_argument("--headless=new")
+          opts.add_argument("--window-size=1440,1100")
+          opts.add_argument("--disable-dev-shm-usage")
+          opts.add_argument("--no-sandbox")
+          driver = webdriver.Chrome(options=opts)
+          wait = WebDriverWait(driver, 12)
+          def visible_text(label):
+              xpath = "//*[normalize-space(text())=" + json.dumps(label, ensure_ascii=False) + "]"
+              return next((e for e in driver.find_elements(By.XPATH, xpath)
+                           if e.is_displayed() and e.is_enabled()), False)
+          def select_label(label):
+              wait.until(lambda d: visible_text(label)).click()
+              time.sleep(2)
+          def date_label(d):
+              return f"{d.month}월 {d.day}일"
+          def summary(d):
+              body = driver.find_element(By.TAG_NAME, "body").text
+              marker = date_label(d)
+              if marker not in body:
+                  raise RuntimeError("Visible date does not match requested date")
+              region = body.split(marker, 1)[1].split("엑셀", 1)[0]
+              times = re.findall(r"(?<!\d)(?:[012]\d):[0-5]\d(?!\d)", region)
+              return {"date": d.isoformat(), "visible_showtimes": len(times),
+                      "target_title_displayed": "너의 이름은" in region,
+                      "seat_evidence": False, "booking_open_proven": False}
+          try:
+              driver.set_page_load_timeout(35)
+              driver.get(url)
+              if "상영스케줄" not in driver.title:
+                  raise RuntimeError("Expected public schedule page not available; do not bypass")
+              select_label("울산시")
+              select_label("남구")
+              select_label("CGV 울산삼산")
+              wait.until(lambda d: summary(today)["visible_showtimes"] > 0)
+              print("KOBIS_TODAY", json.dumps(summary(today), ensure_ascii=False))
+              for n in range(1, days + 1):
+                  current = today + timedelta(days=n)
+                  wait.until(EC.element_to_be_clickable((By.LINK_TEXT, "다음"))).click()
+                  wait.until(lambda d: visible_text(date_label(current)))
+                  time.sleep(2)
+              result = summary(day)
+              print("KOBIS_TARGET", json.dumps(result, ensure_ascii=False))
+              print("KOBIS_SOURCE_QUALIFICATION: schedule_only; no live seat counts or confirmed booking evidence; no alerts, no state changes")
+              with open("kobis-source-sample.json", "w", encoding="utf-8") as f:
+                  json.dump({"observed_at": datetime.now(ZoneInfo("Asia/Seoul")).isoformat(),
+                             "source_url": url, "theater": "CGV 울산삼산",
+                             "target": target["label"], "result": result,
+                             "qualification": "schedule_only", "production_notifications": False}, f, ensure_ascii=False)
+          finally:
+              driver.quit()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kobis-source-sample
+          path: kobis-source-sample.json
+          retention-days: 7
