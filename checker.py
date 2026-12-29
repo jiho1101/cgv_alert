@@ -181,6 +181,24 @@ def prune_expired_targets(config, state, today_ymd: str):
     return config_changed, state_changed
 
 
+def reconcile_health_watch_scope(config, state):
+    """Don't let a prior watch's acknowledged outage hide a new watch outage."""
+    health = state.setdefault("health", {})
+    scope = sorted(
+        f"{target['id']}|{target['theater_code']}|{','.join(resolve_target_range(target))}"
+        for target in config.get("targets", []) if target.get("enabled", False)
+    )
+    previous = health.get("watch_scope")
+    if previous == scope:
+        return False
+    health["watch_scope"] = scope
+    # Legacy state has no scope, and newly added watches deserve a fresh
+    # incident window. Removing just one of several watches needn't re-alert.
+    if previous is None or not scope or set(scope) - set(previous):
+        health.pop("run_warning", None)
+    return True
+
+
 def is_due(interval_minutes: int, now: datetime) -> bool:
     interval_minutes = max(int(interval_minutes), 5)
     minute_of_day = now.hour * 60 + now.minute
@@ -3107,6 +3125,18 @@ def run_self_test(timeout: int):
     push 실행 직후 실제 감시 단계가 CGV를 조회하므로 self-test에서 같은
     사이트를 한 번 더 호출하지 않는다. 배포 때 불필요한 요청과 지연을 줄인다.
     """
+    # Acknowledged historical outages cannot suppress a different watch.
+    scope_state = {"health": {"run_warning": {"alerted": True}}}
+    new_watch = {"targets": [{"id": "new", "theater_code": "0128", "date": "20990104", "enabled": True}]}
+    assert reconcile_health_watch_scope(new_watch, scope_state)
+    assert "run_warning" not in scope_state["health"]
+    scope_state["health"]["run_warning"] = {"alerted": True}
+    assert not reconcile_health_watch_scope(new_watch, scope_state)
+    assert scope_state["health"]["run_warning"]["alerted"]
+    assert reconcile_health_watch_scope({"targets": []}, scope_state)
+    assert "run_warning" not in scope_state["health"]
+    print("Watch scope outage notification isolation passed")
+
     # 감시 속도/호출량과 무관한 HTTP 원인 표시 검증.
     assert "HTTP 429" in _public_failure_reason(
         {"status": 429, "state": "invalid_structure", "retry_after": "6"}
@@ -3855,7 +3885,8 @@ def run_checker(force_all: bool = False):
     config_changed, state_changed = prune_expired_targets(
         config, state, now.strftime("%Y%m%d")
     )
-    state_changed = state_changed or migration_changed
+    scope_changed = reconcile_health_watch_scope(config, state)
+    state_changed = state_changed or migration_changed or scope_changed
     if config_changed:
         save_config(config)
     if state_changed:
