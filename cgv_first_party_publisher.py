@@ -57,6 +57,7 @@ def canonicalize(row, theater_code, date):
         raise CollectorError("official session identity incomplete")
     if total is None or total <= 0 or remaining is None or remaining > total:
         raise CollectorError("invalid official seat evidence")
+    sale_open_confirmed = (row.get("salYn") == "Y" and row.get("cntlYn") == "N")
     blocked = (
         row.get("salYn") == "N" or row.get("cntlYn") == "Y"
         or any(x in str(row.get("salsStusNm") or "")
@@ -67,7 +68,7 @@ def canonicalize(row, theater_code, date):
         "play_date": date, "screen_no": screen, "screen_name": screen_name,
         "sequence": sequence, "start_time": start, "end_time": end or "",
         "total_seats": total, "remaining_seats": remaining,
-        "bookable": remaining > 0 and not blocked,
+        "bookable": remaining > 0 and sale_open_confirmed and not blocked,
     }
 
 
@@ -120,14 +121,55 @@ def build_packet(collector, theater_code, theater_name, dates, source_id,
     return packet
 
 
-def default_dates(now, priority_date="20261218"):
+def default_dates(now, priority_date=None):
     local_today = now.astimezone(KST).date()
     dates = [(local_today + timedelta(days=i)).strftime("%Y%m%d") for i in (0, 1)]
-    if priority_date and priority_date not in dates:
-        dates.append(priority_date)
+    if priority_date:
+        try:
+            parsed = datetime.strptime(priority_date, "%Y%m%d").date()
+        except (ValueError, TypeError):
+            raise CollectorError("invalid explicit priority date") from None
+        if parsed >= local_today and priority_date not in dates:
+            dates.append(priority_date)
     return dates
 
- 
+    
+def configured_dates(now, config, theater_code="0128"):
+    """Use only active targets at this cinema, plus two near-term sentinels.
+
+    No historic default movie/date. Refuse excessive sweeps and inactive
+    targets before constructing the browser. Missing/expired targets are
+    not silently converted into requests for old dates.
+    """
+    today = now.astimezone(KST).date()
+    dates = set()
+    for target in config.get("targets", []):
+        if not target.get("enabled") or str(target.get("theater_code")) != theater_code:
+            continue
+        span = target.get("date_range") or {}
+        try:
+            start = datetime.strptime(span.get("start") or target.get("date"), "%Y%m%d").date()
+            end = datetime.strptime(span.get("end") or target.get("date"), "%Y%m%d").date()
+        except (ValueError, TypeError):
+            raise CollectorError("invalid active target date range") from None
+        if end < start:
+            raise CollectorError("reversed active target date range")
+        first = max(start, today)
+        if end < first:
+            continue
+        if (end - first).days >= 20:
+            raise CollectorError("active target date range exceeds bounded sweep")
+        for n in range((end - first).days + 1):
+            dates.add((first + timedelta(days=n)).strftime("%Y%m%d"))
+    if not dates:
+        raise CollectorError("no active unexpired targets; no official requests")
+    sentinels = default_dates(now)
+    planned = sentinels + sorted(dates.difference(sentinels))
+    if len(planned) > 20:
+        raise CollectorError("active targets exceed bounded sweep")
+    return planned
+
+
 def collect_official_rows(browser, site_no, theater_name, date):
     """Only inspect what the normal booking page itself has requested."""
     # siteNm is the name without the CGV brand prefix; this matches
@@ -149,7 +191,8 @@ def collect_official_rows(browser, site_no, theater_name, date):
 def main():
     parser = argparse.ArgumentParser(description="Read-only first-party browser feed prototype")
     parser.add_argument("--date", action="append", help="YYYYMMDD; repeat for more dates")
-    parser.add_argument("--priority-date", default="20261218")
+    parser.add_argument("--priority-date", help="Explicit additional date for authorized manual qualification")
+    parser.add_argument("--config", default="config.json")
     parser.add_argument("--output", default="cgv_first_party_candidate.json")
     args = parser.parse_args()
     if os.environ.get("CGV_OFFICIAL_AUTOMATION_AUTHORIZED") != "1":
@@ -158,7 +201,16 @@ def main():
     permission = os.environ.get("CGV_VERIFIED_FEED_PERMISSION", "")
     if not source or not permission:
         raise SystemExit("NOT RUN: verified publisher identifiers not configured")
-    dates = args.date or default_dates(datetime.now(timezone.utc), args.priority_date)
+    now = datetime.now(timezone.utc)
+    try:
+        if args.date:
+            dates = args.date
+        elif args.priority_date:
+            dates = default_dates(now, args.priority_date)
+        else:
+            dates = configured_dates(now, json.loads(Path(args.config).read_text(encoding="utf-8")))
+    except (CollectorError, OSError, ValueError) as exc:
+        raise SystemExit(f"NOT RUN: {type(exc).__name__}: {exc}") from None
 
     # Existing CgvBrowser captures the booking PAGE'S OWN network response.
     # Deliberately DO NOT call fetch_schedule(), whose fallback calls the API
