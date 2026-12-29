@@ -1,0 +1,12 @@
+{
+  "source": "kobis_live_schedule",
+  "date": "2026-12-29",
+  "theater": "CGV 울산삼산",
+  "hall": "6층 1관(SCREENX)",
+  "film": "어벤져스: 둠스데이(ScreenX)",
+  "time": "09:20",
+  "observed_at_kst": "2026-12-29 12:21:08",
+  "actual_schedule_detected": true,
+  "booking_open_proven": false,
+  "status": "claimed"
+}
