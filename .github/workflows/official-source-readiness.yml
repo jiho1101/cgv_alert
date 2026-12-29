@@ -1,0 +1,44 @@
+name: Official CGV collector offline readiness
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/official-source-readiness.yml"
+      - "cgv_first_party_publisher.py"
+      - "test_cgv_first_party_publisher.py"
+      - "verified_feed.py"
+permissions:
+  contents: read
+jobs:
+  offline-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install project dependencies
+        run: python -m pip -q install -r requirements.txt
+      - name: Exercise first-party schema and authorization boundary offline
+        run: |
+          python -m unittest -v test_cgv_first_party_publisher
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from unittest.mock import patch
+          from cgv_first_party_publisher import configured_dates, main
+          with open("config.json", encoding="utf-8") as f:
+              config = json.load(f)
+          try:
+              planned = configured_dates(datetime.now(timezone.utc), config)
+              print("CONFIGURED_CGV_DATES", planned)
+          except Exception as e:
+              print("NO_ACTIVE_PLANNED_DATES", type(e).__name__)
+          with patch.dict("os.environ", {}, clear=True), patch("sys.argv", ["cgv_first_party_publisher.py"]):
+              try:
+                  main()
+              except SystemExit as e:
+                  assert "permission not confirmed" in str(e)
+              else:
+                  raise AssertionError("unapproved publisher ran")
+          print("OFFLINE_ONLY: no CGV collection request, no alerts, no production activation")
+          PY
