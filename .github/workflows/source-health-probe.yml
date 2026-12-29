@@ -51,15 +51,40 @@ jobs:
           except Exception as exc:
               print("snapshot diagnostic failed:", type(exc).__name__, str(exc)[:300])
           PY
-      - name: Inspect candidate public robots policy (one request)
+      - name: Inspect KOBIS candidate public robots policy (one request)
         run: |
           python - <<'PY'
           import requests
+          import urllib.robotparser
+          url = "https://www.kobis.or.kr/robots.txt"
           try:
-              r = requests.get("https://filmp.kr/robots.txt", timeout=12, allow_redirects=False)
-              print("robots status", r.status_code)
+              r = requests.get(url, timeout=12, allow_redirects=False)
+              print("KOBIS robots status", r.status_code)
               if r.status_code == 200:
-                  print(r.text[:3000])
+                  print(r.text[:4000])
+                  p = urllib.robotparser.RobotFileParser()
+                  p.parse(r.text.splitlines())
+                  print("generic schedule page allowed:", p.can_fetch("*", "https://www.kobis.or.kr/kobis/business/mast/thea/findTheaterSchedule.do"))
+                  print("robots crawl delay:", p.crawl_delay("*"))
+              else:
+                  print("Policy unverified; no automated schedule request attempted")
           except requests.RequestException as exc:
               print(type(exc).__name__, str(exc)[:200])
+          PY
+      - name: Verify retired relay guard without network requests
+        env:
+          CGV_PUBLIC_RELAY_RETIRED: "1"
+        run: |
+          python -m pip -q install -r requirements.txt
+          python - <<'PY'
+          from unittest.mock import patch
+          from datetime import datetime
+          from checker import _fetch_public_page_impl, _public_failure_reason, KST
+          with patch("checker.requests.get", side_effect=AssertionError("retired relay network call")) as get:
+              result = _fetch_public_page_impl({}, "0128", "20270104", datetime.now(KST))
+              assert result["state"] == "supplier_retired"
+              assert not result["accepted"] and not result["rows"]
+              assert "서비스 종료" in _public_failure_reason(result)
+              get.assert_not_called()
+          print("Retired relay sends no network request and cannot report collection success")
           PY
