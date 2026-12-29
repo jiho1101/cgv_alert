@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import requests
 from latency_trace import traced, source_timed, event as latency_event
 from delivery_journal import DeliveryJournal, DeliveryError, retry_seconds
+from discord_receipt import post_waited, public_receipt
 from verified_feed import FeedError, enabled as verified_feed_enabled, read_verified_feed
 from cgv_payload_contract import parse_cgv_schedule_payload
 from collection_outcome import annotate as annotate_collection
@@ -3038,8 +3039,10 @@ def send_discord_embeds(embeds, content_override=None, on_delivered=None, journa
                 payload["content"] = "🎟️ **CGV 예매 오픈 감지**"
         try:
             latency_event("discord_request_started", keys=[item["key"] for item in items])
-            response = requests.post(webhook, json=payload, timeout=15)
-            latency_event("discord_response", http_status=response.status_code, keys=[item["key"] for item in items])
+            response, delivery_receipt = post_waited(requests, webhook, payload)
+            latency_event("discord_response", **public_receipt(delivery_receipt), keys=[item["key"] for item in items])
+            if response.status_code in {200, 204}:
+                print("DISCORD_MESSAGE_RECEIPT " + json.dumps(public_receipt(delivery_receipt), ensure_ascii=False))
         except requests.RequestException as exc:
             if journal and items:
                 journal.call("fail", items, uncertain=True)

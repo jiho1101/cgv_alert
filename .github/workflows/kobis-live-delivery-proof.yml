@@ -1,0 +1,40 @@
+name: KOBIS one-time real-data Discord delivery proof
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/kobis-live-delivery-proof.yml"
+      - "verify_kobis_delivery_live.py"
+permissions:
+  contents: write
+concurrency:
+  group: kobis-schedule-only-monitor
+  cancel-in-progress: false
+jobs:
+  prove-delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install source requirements
+        run: python -m pip -q install -r requirements.txt
+      - name: Check confirmation and duplicate-send guards offline
+        run: python -m unittest -v test_discord_receipt
+      - name: Send one labeled diagnostic from real live schedule and read back saved message
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python verify_kobis_delivery_live.py
+      - name: Preserve proof without credentials or raw message ID
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kobis-live-delivery-proof
+          path: kobis-live-delivery-proof.json
+          retention-days: 7
+          if-no-files-found: warn
