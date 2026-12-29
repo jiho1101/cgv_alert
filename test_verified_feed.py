@@ -17,6 +17,13 @@ from verified_feed import FeedError, read_verified_feed, validate_packet
 NOW = datetime(2026, 10, 14, 3, 50, tzinfo=timezone.utc)
 
 
+class FixtureClock(datetime):
+    """Keep synthetic 2026 fixture independent of the wall-clock date."""
+    @classmethod
+    def now(cls, tz=None):
+        return NOW.astimezone(tz) if tz is not None else NOW.replace(tzinfo=None)
+
+
 def packet():
     row = {"theater_code": "0128", "play_date": "20261014", "movie_code": "30001323",
            "movie_name": "오디세이", "screen_no": "009", "screen_name": "IMAX관[9관]",
@@ -120,7 +127,8 @@ class VerifiedFeedTests(unittest.TestCase):
             config, state, runtime = [Path(td) / n for n in ["config.json", "state.json", "runtime.json"]]
             config.write_text(json.dumps({"targets": [target]}))
             state.write_text(json.dumps({"version": 2, "seen": {}, "fallback_seen": {}}))
-            with patch.object(checker, "CONFIG_PATH", config), patch.object(checker, "STATE_PATH", state), \
+            with patch.object(checker, "datetime", FixtureClock), \
+                 patch.object(checker, "CONFIG_PATH", config), patch.object(checker, "STATE_PATH", state), \
                  patch.object(checker, "RUNTIME_STATUS_PATH", runtime), \
                  patch.object(checker, "verified_feed_enabled", return_value=True), \
                  patch.object(checker, "read_verified_feed", return_value=feed), \
