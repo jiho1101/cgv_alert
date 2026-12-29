@@ -73,6 +73,8 @@ jobs:
                   raise RuntimeError("Visible date does not match requested date")
               region = body.split(marker, 1)[1].split("엑셀", 1)[0]
               times = re.findall(r"(?<!\d)(?:[012]\d):[0-5]\d(?!\d)", region)
+              print("KOBIS_VISIBLE_REGION", json.dumps({"date": d.isoformat(), "text": region[:2400]}, ensure_ascii=False))
+
               return {"date": d.isoformat(), "visible_showtimes": len(times),
                       "target_title_displayed": "너의 이름은" in region,
                       "seat_evidence": False, "booking_open_proven": False}
