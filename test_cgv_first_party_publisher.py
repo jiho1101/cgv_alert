@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from cgv_first_party_publisher import (
-    CollectorError, build_packet, canonicalize, default_dates,
+    CollectorError, build_packet, canonicalize, default_dates, configured_dates,
 )
 from verified_feed import validate_packet
 
@@ -97,6 +97,34 @@ class FirstPartyPublisherTests(unittest.TestCase):
             default_dates(self.now, "20261218"),
             ["20261016", "20261017", "20261218"],
         )
+
+    def test_configured_dates_current_target_not_old_default(self):
+        now = datetime(2026, 12, 29, 3, tzinfo=timezone.utc)
+        config = {"targets": [
+            {"enabled": True, "theater_code": "0128", "date_range": {"start": "20270104", "end": "20270104"}},
+            {"enabled": False, "theater_code": "0128", "date_range": {"start": "20261218", "end": "20261218"}},
+            {"enabled": True, "theater_code": "0013", "date": "20270105"},
+        ]}
+        self.assertEqual(configured_dates(now, config), ["20261229", "20261230", "20270104"])
+
+    def test_no_active_or_expired_targets_stop_before_network(self):
+        now = datetime(2026, 12, 29, 3, tzinfo=timezone.utc)
+        for cfg in ({"targets": []}, {"targets": [
+            {"enabled": True, "theater_code": "0128", "date": "20261218"}
+        ]}):
+            with self.assertRaisesRegex(CollectorError, "no active"):
+                configured_dates(now, cfg)
+
+    def test_missing_sale_control_evidence_not_bookable(self):
+        for changes in ({"salYn": None}, {"cntlYn": None}, {"salYn": "U"}, {"cntlYn": "Y"}):
+            with self.subTest(changes=changes):
+                result = canonicalize(row(self.near, **changes), "0128", self.near)
+                self.assertFalse(result["bookable"])
+                self.assertGreater(result["remaining_seats"], 0)
+
+    def test_expired_explicit_date_not_scanned(self):
+        now = datetime(2026, 12, 29, 3, tzinfo=timezone.utc)
+        self.assertEqual(default_dates(now, "20261218"), ["20261229", "20261230"])
 
 
 if __name__ == "__main__":
