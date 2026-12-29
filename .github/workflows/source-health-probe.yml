@@ -12,6 +12,35 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
+      - name: Check CGV official public access policy before any schedule request
+        run: |
+          python -m pip -q install requests
+          python - <<'PY'
+          import json
+          import urllib.robotparser
+          import requests
+          base = "https://cgv.co.kr"
+          policy_url = base + "/robots.txt"
+          paths = ["/cnm/bzplcCgv/0128001", "/"]
+          result = {"source": "cgv_first_party", "policy_url": policy_url,
+                    "automated_schedule_requests_sent": 0, "qualified": False}
+          try:
+              response = requests.get(policy_url, timeout=12, allow_redirects=False)
+              result["http_status"] = response.status_code
+              if response.status_code == 200 and "user-agent" in response.text.lower():
+                  policy = urllib.robotparser.RobotFileParser()
+                  policy.parse(response.text.splitlines())
+                  result["generic_allowed"] = {p: policy.can_fetch("*", base + p) for p in paths}
+                  result["collector_allowed"] = {p: policy.can_fetch("CGV-Alert", base + p) for p in paths}
+                  allowed = all(result["generic_allowed"].values()) and all(result["collector_allowed"].values())
+                  result["status"] = "requires_separate_source_qualification" if allowed else "robots_disallowed"
+              else:
+                  result["status"] = "policy_unverified"
+          except requests.RequestException as exc:
+              result["status"] = "policy_unverified"
+              result["error"] = type(exc).__name__
+          print("CGV_FIRST_PARTY_POLICY", json.dumps(result, ensure_ascii=False))
+          PY
       - name: Inspect published snapshot without delivering alerts
         run: |
           python -m pip -q install requests
