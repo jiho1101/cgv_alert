@@ -1666,6 +1666,10 @@ def _production_public_request(site_no: str, play_ymd: str):
     Shadow와 동일한 공개 endpoint를 쓰되 Retry-After 헤더까지 읽어
     adaptive rate-limit protection에 사용한다.
     """
+    # The published remote relay has been permanently retired. Keep its
+    # parser/test path available, but never contact it in the retired deployment.
+    if os.getenv("CGV_PUBLIC_RELAY_RETIRED", "").strip() == "1":
+        return None, 0.0, None, "public timetable relay permanently retired", None
     started = time.monotonic()
     try:
         response = requests.get(
@@ -1899,6 +1903,8 @@ def _public_failure_reason(result):
     state = str(result.get("state") or "unknown")
     error = str(result.get("error") or "").strip()
 
+    if state == "supplier_retired":
+        return "기존 제3자 공개 시간표 서비스 종료 (호출 중단)"
     if state == "adaptive_backoff":
         return error or "제3자 API 호출 제한 보호 대기 중"
     if status is None:
@@ -1987,6 +1993,10 @@ def _fetch_public_page_impl(state, site_no: str, play_ymd: str, now: datetime):
             result["supplier_diagnostics"] = {"code": code}
             if isinstance(upstream, int) and not isinstance(upstream, bool) and 100 <= upstream <= 599:
                 result["supplier_diagnostics"]["upstream_status"] = upstream
+
+    if error == "public timetable relay permanently retired":
+        result["state"] = "supplier_retired"
+        return result
 
     if not structural:
         result["guard_state_changed"] = _public_guard_failure(
