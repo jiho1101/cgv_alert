@@ -24100,24 +24100,8 @@
       },
       "0128|20270104": {
         "date": "20270104",
-        "failed_or_unconfirmed_observations": 682,
+        "failed_or_unconfirmed_observations": 683,
         "history": [
-          {
-            "added_keys": [],
-            "added_session_count": 0,
-            "at": "2026-12-31T10:00:47.280858+09:00",
-            "bookable_seat_rows": 0,
-            "date": "20270104",
-            "event": "unconfirmed",
-            "first_publication_rows": 0,
-            "http_status": null,
-            "observation_state": "unknown",
-            "official_publication_time_known": false,
-            "reason": "supplier_retired",
-            "recovered_after_unconfirmed": false,
-            "rejected_rows": 0,
-            "validated_rows": 0
-          },
           {
             "added_keys": [],
             "added_session_count": 0,
@@ -24421,17 +24405,33 @@
             "recovered_after_unconfirmed": false,
             "rejected_rows": 0,
             "validated_rows": 0
+          },
+          {
+            "added_keys": [],
+            "added_session_count": 0,
+            "at": "2026-12-31T11:40:49.256276+09:00",
+            "bookable_seat_rows": 0,
+            "date": "20270104",
+            "event": "unconfirmed",
+            "first_publication_rows": 0,
+            "http_status": null,
+            "observation_state": "unknown",
+            "official_publication_time_known": false,
+            "reason": "supplier_retired",
+            "recovered_after_unconfirmed": false,
+            "rejected_rows": 0,
+            "validated_rows": 0
           }
         ],
-        "last_attempt_at": "2026-12-31T11:35:49.507319+09:00",
+        "last_attempt_at": "2026-12-31T11:40:49.256276+09:00",
         "last_observation_state": "unknown",
-        "last_run_id": "52887434596:1",
+        "last_run_id": "52888064769:1",
         "last_status": null,
-        "last_unconfirmed_at": "2026-12-31T11:35:49.507319+09:00",
+        "last_unconfirmed_at": "2026-12-31T11:40:49.256276+09:00",
         "latest": {
           "added_keys": [],
           "added_session_count": 0,
-          "at": "2026-12-31T11:35:49.507319+09:00",
+          "at": "2026-12-31T11:40:49.256276+09:00",
           "bookable_seat_rows": 0,
           "date": "20270104",
           "event": "unconfirmed",
@@ -25720,7 +25720,14 @@
       "0128|20261230|dune-part-three-ulsan-samsan|public|30001790|2026123001285|20:50": true,
       "0128|20261230|dune-part-three-ulsan-samsan|public|30001790|2026123001286|23:55": true
     },
-    "your-name-2027-ulsan-samsan": {}
+    "your-name-2027-ulsan-samsan": {
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401281|09:25": true,
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401282|11:45": true,
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401283|14:05": true,
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401284|16:25": true,
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401285|18:45": true,
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401286|21:05": true
+    }
   },
   "production_shadow": {
     "at": "2026-12-31T11:30:48.970864+09:00",
@@ -25778,6 +25785,12 @@
       "learned_at": "2026-11-24T17:20:43.638045+09:00",
       "movie_code": "30001790",
       "movie_name_at_learning": "듄-파트 3",
+      "theater_code": "0128"
+    },
+    "your-name-2027-ulsan-samsan": {
+      "learned_at": "2026-12-31T11:40:49.256276+09:00",
+      "movie_code": "30002039",
+      "movie_name_at_learning": "너의 이름은.",
       "theater_code": "0128"
     }
   },
@@ -31763,6 +31776,14 @@
       "0128|20261002|tazza-belzebub-ulsan-samsan-test|public|30001342|2026100201286|22:10",
       "0128|20261002|tazza-belzebub-ulsan-samsan-test|public|30001342|2026100201286|23:00",
       "0128|20261002|tazza-belzebub-ulsan-samsan-test|public|30001342|2026100201286|23:20"
+    ],
+    "your-name-2027-ulsan-samsan": [
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401281|09:25",
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401282|11:45",
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401283|14:05",
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401284|16:25",
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401285|18:45",
+      "0128|20270104|your-name-2027-ulsan-samsan|public|30002039|2027010401286|21:05"
     ]
   },
   "source_transition_canary": {
