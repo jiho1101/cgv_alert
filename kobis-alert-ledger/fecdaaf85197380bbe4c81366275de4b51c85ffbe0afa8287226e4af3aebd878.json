@@ -6,7 +6,7 @@
   "observed_at": "2026-12-31 15:46:36",
   "source": "kobis_schedule_only",
   "booking_open_proven": false,
-  "delivery": "claimed",
+  "delivery": "delivered_verified",
   "claimed_session_keys": [
     "6층3관:09:25",
     "6층3관:11:45",
@@ -22,5 +22,11 @@
     "6층3관:16:25",
     "6층3관:18:45",
     "6층3관:21:05"
-  ]
+  ],
+  "http_status": 200,
+  "message_id_sha256": "2213f92de53542c6722cbcbace6c578badb2e1b03b0011c9d16d717347388a7c",
+  "message_confirmed": true,
+  "discord_http_status": 200,
+  "readback_http_status": 200,
+  "message_readback_verified": true
 }
