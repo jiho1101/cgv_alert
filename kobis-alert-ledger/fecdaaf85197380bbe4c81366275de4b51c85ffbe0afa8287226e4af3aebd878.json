@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "target_id": "your-name-2027-ulsan-samsan",
+  "theater_code": "0128",
+  "date": "2027-01-04",
+  "observed_at": "2026-12-31 15:46:36",
+  "source": "kobis_schedule_only",
+  "booking_open_proven": false,
+  "delivery": "claimed",
+  "claimed_session_keys": [
+    "6층3관:09:25",
+    "6층3관:11:45",
+    "6층3관:14:05",
+    "6층3관:16:25",
+    "6층3관:18:45",
+    "6층3관:21:05"
+  ],
+  "last_batch_keys": [
+    "6층3관:09:25",
+    "6층3관:11:45",
+    "6층3관:14:05",
+    "6층3관:16:25",
+    "6층3관:18:45",
+    "6층3관:21:05"
+  ]
+}
