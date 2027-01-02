@@ -50,7 +50,7 @@ def _date(raw):
     return raw
 
 
-def validate_packet(packet, theater_code, now, source_id, permission_reference):
+def validate_packet(packet, theater_code, now, source_id, permission_reference, *, require_near_sentinel=True):
     if not isinstance(packet, dict) or packet.get("schema_version") != 1:
         raise FeedError("feed schema invalid")
     if not source_id or not permission_reference or packet.get("source_id") != source_id or packet.get("authorization_reference") != permission_reference:
@@ -110,7 +110,7 @@ def validate_packet(packet, theater_code, now, source_id, permission_reference):
     # A future-date empty result alone cannot qualify an upstream source.
     local_now = now.astimezone(ZoneInfo("Asia/Seoul"))
     near_days = {(local_now + timedelta(days=n)).strftime("%Y%m%d") for n in (0, 1)}
-    if not any(r["play_date"] in near_days and r["_bookable"] and r["remaining_seats"] > 0
+    if require_near_sentinel and not any(r["play_date"] in near_days and r["_bookable"] and r["remaining_seats"] > 0
                and datetime.strptime(r["play_date"], "%Y%m%d").replace(tzinfo=local_now.tzinfo)
                    + timedelta(hours=int(r["start_time"][:2]), minutes=int(r["start_time"][3:])) > local_now
                for r in rows):

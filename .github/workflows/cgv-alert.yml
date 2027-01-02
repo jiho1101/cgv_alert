@@ -40,6 +40,10 @@ on:
       - "cgv_first_party_publisher.py"
       - "test_cgv_payload_contract.py"
       - "test_cgv_first_party_publisher.py"
+      - "official_direct_source.py"
+      - "official_source_policy.py"
+      - "test_official_direct_source.py"
+      - "test_official_direct_production.py"
       - "moviebara_fallback.py"
       - "test_moviebara_fallback.py"
       - "test_independent_failover.py"
@@ -122,11 +126,11 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Check Python syntax
-        run: python -m py_compile delivery_journal.py collection_observer.py checker.py shadow_public_monitor.py moviebara_fallback.py cgv_payload_contract.py cgv_first_party_publisher.py test_cgv_payload_contract.py test_cgv_first_party_publisher.py test_moviebara_fallback.py test_independent_failover.py source_transition_canary.py test_source_transition_canary.py test_due_date_collection.py test_notification_delivery.py
+        run: python -m py_compile delivery_journal.py collection_observer.py checker.py shadow_public_monitor.py moviebara_fallback.py cgv_payload_contract.py cgv_first_party_publisher.py test_cgv_payload_contract.py test_cgv_first_party_publisher.py test_moviebara_fallback.py test_independent_failover.py source_transition_canary.py test_source_transition_canary.py test_due_date_collection.py test_notification_delivery.py official_direct_source.py official_source_policy.py test_official_direct_source.py test_official_direct_production.py
 
       - name: Test independent timetable fallback
         if: github.event_name == 'push'
-        run: python -m unittest -v test_moviebara_fallback.py test_independent_failover.py test_collection_outcome.py test_verified_feed.py test_cgv_first_party_publisher.py test_cgv_payload_contract.py test_production_shadow.py test_source_transition_canary.py test_due_date_collection.py test_notification_delivery.py
+        run: python -m unittest -v test_moviebara_fallback.py test_independent_failover.py test_collection_outcome.py test_verified_feed.py test_cgv_first_party_publisher.py test_cgv_payload_contract.py test_production_shadow.py test_source_transition_canary.py test_due_date_collection.py test_notification_delivery.py test_official_source_policy.py test_official_direct_source.py test_official_direct_production.py
 
       - name: Prove retired relay sends no network request
         if: github.event_name == 'push' && env.PUBLIC_RELAY_RETIRED == '1'
@@ -198,6 +202,10 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           STATUS_API_TOKEN: ${{ secrets.STATUS_API_TOKEN }}
           BROWSER_CHECK_URL: "https://cgv-alert-trigger.choi1101jh.workers.dev/api/browser-check"
+          CGV_OFFICIAL_DIRECT_ENABLED: ${{ vars.CGV_OFFICIAL_DIRECT_ENABLED }}
+          CGV_OFFICIAL_AUTOMATION_AUTHORIZED: ${{ vars.CGV_OFFICIAL_AUTOMATION_AUTHORIZED }}
+          CGV_OFFICIAL_AUTHORIZATION_REFERENCE: ${{ vars.CGV_OFFICIAL_AUTHORIZATION_REFERENCE }}
+          CGV_OFFICIAL_QUALIFICATION_ID: ${{ vars.CGV_OFFICIAL_QUALIFICATION_ID }}
           CGV_VERIFIED_FEED_ENABLED: ${{ vars.CGV_VERIFIED_FEED_ENABLED }}
           CGV_VERIFIED_FEED_URL: ${{ secrets.CGV_VERIFIED_FEED_URL }}
           CGV_VERIFIED_FEED_TOKEN: ${{ secrets.CGV_VERIFIED_FEED_TOKEN }}

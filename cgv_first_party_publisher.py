@@ -181,6 +181,9 @@ def collect_official_rows(browser, site_no, theater_name, date):
     browser._bootstrap(site_no, page_name, date)
     result = browser._consume_browser_schedule(site_no, date, wait_seconds=8)
     if not result or not result.get("ok"):
+        status = (result or {}).get("status")
+        if status in (401, 403, 429):
+            raise CollectorError(f"official page HTTP {status}; stop")
         raise CollectorError("official page schedule missing/restricted; stop")
     rows = result.get("rows")
     if not isinstance(rows, list):

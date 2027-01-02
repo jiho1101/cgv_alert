@@ -19,6 +19,7 @@ from latency_trace import traced, source_timed, event as latency_event
 from delivery_journal import DeliveryJournal, DeliveryError, retry_seconds
 from discord_receipt import post_waited, public_receipt
 from verified_feed import FeedError, enabled as verified_feed_enabled, read_verified_feed
+from official_direct_source import OfficialDirectSource, settings_from_env as official_direct_settings
 from cgv_payload_contract import parse_cgv_schedule_payload
 from collection_outcome import annotate as annotate_collection
 from moviebara_fallback import SnapshotError, read_cinema_snapshot
@@ -892,7 +893,12 @@ class CgvBrowser:
         if "searchMovScnInfo" not in str(raw_url or ""):
             return False
         try:
-            query = parse_qs(urlparse(str(raw_url)).query)
+            parsed = urlparse(str(raw_url))
+            if (parsed.scheme != "https" or parsed.hostname not in {"cgv.co.kr", "api.cgv.co.kr", "www.cgv.co.kr"}
+                    or parsed.username or parsed.password or parsed.port not in (None, 443)
+                    or parsed.path.rstrip("/").split("/")[-1] != "searchMovScnInfo"):
+                return False
+            query = parse_qs(parsed.query)
         except ValueError:
             return False
 
@@ -922,7 +928,7 @@ class CgvBrowser:
         except WebDriverException:
             return None
 
-        saw_403 = False
+        restriction_status = None
         finished_ids = []
 
         for entry in entries:
@@ -945,8 +951,8 @@ class CgvBrowser:
 
                 request_id = str(params.get("requestId") or "")
                 status = _safe_int(response.get("status"), 0)
-                if status == 403:
-                    saw_403 = True
+                if status in (401, 403, 429):
+                    restriction_status = status
 
                 if request_id:
                     self._pending_schedule_requests[request_id] = {
@@ -963,12 +969,15 @@ class CgvBrowser:
                 request_id = str(params.get("requestId") or "")
                 self._pending_schedule_requests.pop(request_id, None)
 
+        if restriction_status is not None:
+            return {"ok": False, "status": restriction_status,
+                    "error": f"CGV official page HTTP {restriction_status}; stop"}
         for request_id in finished_ids:
             meta = self._pending_schedule_requests.pop(request_id, {})
             status = _safe_int(meta.get("status"), 0)
-            if status == 403:
-                saw_403 = True
-                continue
+            if status in (401, 403, 429):
+                return {"ok": False, "status": status,
+                        "error": f"CGV official page HTTP {status}; stop"}
             if status < 200 or status >= 300:
                 continue
 
@@ -997,12 +1006,6 @@ class CgvBrowser:
                 )
                 return {"ok": True, "rows": rows}
 
-        if saw_403:
-            return {
-                "ok": False,
-                "status": 403,
-                "error": "CGV 공식 페이지 네트워크 요청도 HTTP 403",
-            }
         return None
     def _consume_browser_schedule(
         self,
@@ -1019,7 +1022,6 @@ class CgvBrowser:
         응답이 없을 때만 기존 구조화 조회 경로로 넘어간다.
         """
         deadline = time.monotonic() + max(0.5, float(wait_seconds))
-        saw_403 = False
 
         while time.monotonic() < deadline:
             # 먼저 Chrome 자체 네트워크 로그를 확인한다. JS 후킹보다 낮은
@@ -1030,8 +1032,8 @@ class CgvBrowser:
             if network_result:
                 if network_result.get("ok"):
                     return network_result
-                if _safe_int(network_result.get("status"), 0) == 403:
-                    saw_403 = True
+                if _safe_int(network_result.get("status"), 0) in (401, 403, 429):
+                    return network_result
 
             try:
                 captured = self.driver.execute_script(
@@ -1046,6 +1048,13 @@ class CgvBrowser:
                 captured = []
 
             for item in captured or []:
+                if not isinstance(item, dict) or not self._schedule_url_matches(item.get("url"), site_no, play_ymd):
+                    continue
+                status = _safe_int(item.get("status"), 0)
+                if status in (401, 403, 429):
+                    return {"ok": False, "status": status,
+                            "error": f"CGV official page HTTP {status}; stop"}
+            for item in captured or []:
                 if not isinstance(item, dict):
                     continue
                 raw_url = str(item.get("url") or "")
@@ -1054,10 +1063,6 @@ class CgvBrowser:
                 ):
                     continue
 
-                status = _safe_int(item.get("status"), 0)
-                if status == 403:
-                    saw_403 = True
-                    continue
                 if not item.get("ok"):
                     continue
 
@@ -1073,12 +1078,6 @@ class CgvBrowser:
 
             time.sleep(0.25)
 
-        if saw_403:
-            return {
-                "ok": False,
-                "status": 403,
-                "error": "CGV 공식 페이지 구조화 요청 HTTP 403",
-            }
         return None
     def fetch_schedule(
         self,
@@ -1113,13 +1112,19 @@ class CgvBrowser:
                     if browser_result
                     else 0
                 )
+                if first_browser_status in (401, 403, 429):
+                    raise RuntimeError(f"CGV 공식 접근 제한 (HTTP {first_browser_status})")
                 self.current_site = None
                 try:
                     self._bootstrap(site_no, site_name, play_ymd)
                     retry_browser_result = self._consume_browser_schedule(
                         site_no, play_ymd, wait_seconds=8.0
                     )
-                except (RuntimeError, TimeoutException, WebDriverException):
+                except RuntimeError as exc:
+                    if "접속을 제한" in str(exc) or "접근 제한" in str(exc):
+                        raise
+                    retry_browser_result = None
+                except (TimeoutException, WebDriverException):
                     retry_browser_result = None
 
                 if retry_browser_result and retry_browser_result.get("ok"):
@@ -1131,9 +1136,9 @@ class CgvBrowser:
                     if retry_browser_result
                     else 0
                 )
-                if first_browser_status == 403 and retry_browser_status == 403:
+                if retry_browser_status in (401, 403, 429):
                     raise RuntimeError(
-                        "CGV 상영정보 API 접근 거부 (HTTP 403)"
+                        f"CGV 상영정보 API 접근 제한 (HTTP {retry_browser_status})"
                     )
 
                 # 공식 페이지의 두 번의 정상 로드에서도 구조화 응답을
@@ -1228,7 +1233,7 @@ class CgvBrowser:
                 )
             except RuntimeError as exc:
                 last_error = exc
-                if "HTTP 403" in str(exc):
+                if any(f"HTTP {code}" in str(exc) for code in (401, 403, 429)):
                     print(
                         "CGV 상영정보 API 403 확인: "
                         "추가 구조화 재시도 없이 보조 감지로 즉시 전환합니다."
@@ -3942,6 +3947,7 @@ def run_checker(force_all: bool = False):
     independent_cache = {}
     public_sentinel_cache = {}
     verified_feed_cache = {}
+    direct_settings = official_direct_settings()
     primary_run_deadline = time.monotonic() + 150
 
     # Parallelize supplier reads, never notification decisions.
@@ -3951,7 +3957,7 @@ def run_checker(force_all: bool = False):
     )
     independent_futures = {
         site_no: independent_executor.submit(read_cinema_snapshot, site_no, now)
-        for site_no in scheduled if not verified_feed_enabled()
+        for site_no in scheduled if not verified_feed_enabled() and not direct_settings
     }
 
     def independent_for_page(site_no, play_ymd):
@@ -3983,6 +3989,24 @@ def run_checker(force_all: bool = False):
         if browser is None:
             browser = CgvBrowser(timeout=timeout)
         return browser
+
+    official_direct = (OfficialDirectSource(direct_settings, state, ensure_browser)
+                       if direct_settings else None)
+
+    def run_snapshot():
+        runtime = build_runtime_snapshot(config, state, targets, now, page_results, found=found)
+        runtime["verified_feed"] = {
+            "configured": verified_feed_enabled(),
+            "sites": {site: {k: v for k, v in feed.items() if k not in {"rows", "complete_dates"}}
+                      for site, feed in verified_feed_cache.items()},
+        }
+        runtime["official_direct"] = {
+            "configured": bool(direct_settings),
+            "attempted_pages": official_direct.attempted_pages if official_direct else 0,
+            "policy_status": (official_direct.policy or {}).get("status") if official_direct else None,
+            "stopped": bool(official_direct and official_direct.stopped),
+        }
+        return runtime
 
     try:
         def get_public_sentinel(target):
@@ -4149,6 +4173,29 @@ def run_checker(force_all: bool = False):
 
             if key in page_cache:
                 return page_cache[key]
+
+            # First-party direct source is first, not a last-resort fallback.
+            # It cannot run without explicit authorization AND live qualification.
+            if official_direct is not None:
+                direct = official_direct.fetch_page(target, play_ymd)
+                if official_direct.guard_changed:
+                    save_state(state)
+                    official_direct.guard_changed = False
+                if direct.get("status") == "official_direct_observed" and direct.get("rows"):
+                    rows = direct["rows"]
+                    page_cache[key] = {"mode": "public", "data": rows}
+                    page_results[page_id] = {
+                        "ok": True, "source_mode": "verified_feed", "row_count": len(rows),
+                        "public_structured": True, "empty_unconfirmed": False,
+                        "theater_name": target["theater_name"], "play_ymd": play_ymd,
+                        "source_id": direct["source_id"], "source_origin": "cgv_first_party",
+                        "source_transport": "direct_official_page",
+                        "source_observed_at": direct["observed_at"],
+                        "source_age_seconds": direct["source_age_seconds"],
+                    }
+                    print(f"[CGV 공식 직접] {target['theater_name']} {play_ymd} · {len(rows)}회차")
+                    return page_cache[key]
+                print(f"[CGV 공식 직접] {play_ymd} · {direct.get('status', 'unknown')} · {direct.get('error', '')}")
 
             # Optional permissioned publisher: one request per theater/run,
             # before the existing primary, using the SAME normalized dedup keys.
@@ -4601,177 +4648,22 @@ def run_checker(force_all: bool = False):
                     "0건을 예매 없음으로 확정하지 않음"
                 )
 
-            if os.getenv("CGV_OFFICIAL_AUTOMATION_AUTHORIZED", "").strip() != "1":
-                page_results[page_id] = {
-                    "ok": False, "source_mode": "failed",
-                    "theater_name": target["theater_name"], "play_ymd": play_ymd,
-                    "error": (
-                        f"주 공급자 실패: {public_message}; "
-                        f"독립 공급자: {independent.get('error') or '해당 날짜 미게시'}; "
-                        "CGV 공식 자동 수집 권한 미확인(robots.txt 일반 수집 Disallow /). "
-                        "공식 경로를 다른 전송 방식으로 우회하지 않음"
-                    ),
-                }
-                print(f"[{site_no}] {play_ymd} 실제 수집 실패 · {page_results[page_id]['error']}")
-                return None
-
-            legacy_browser = ensure_browser()
-            try:
-                rows = legacy_browser.fetch_schedule(
-                    str(target["theater_code"]),
-                    page_site_name(target),
-                    play_ymd,
-                )
-                page_cache[key] = {
-                    "mode": "api",
-                    "data": rows,
-                }
-                page_results[page_id] = {
-                    "ok": True,
-                    "degraded": True,
-                    "source_mode": "cgv_official",
-                    "row_count": len(rows),
-                    "public_primary_failed": True,
-                    "theater_name": target["theater_name"],
-                    "play_ymd": play_ymd,
-                    "error": (
-                        "제3자 구조화 1차 감지 실패 후 "
-                        f"CGV 공식 구조화로 재확인: {public_message}"
-                    ),
-                }
-            except RuntimeError as primary_exc:
-                primary_message = summarize_cgv_error(primary_exc)
-                if is_access_restriction_error(primary_message):
-                    page_results[page_id] = {
-                        "ok": False, "source_mode": "failed",
-                        "theater_name": target["theater_name"], "play_ymd": play_ymd,
-                        "error": f"CGV 접근 제한: {primary_message}; 텍스트/Cloudflare 우회 중단",
-                    }
-                    return None
-                print(
-                    f"경고: [{target['theater_name']}] {play_ymd} "
-                    f"CGV 공식 구조화도 실패. 보조 감지로 재확인: "
-                    f"{primary_message}"
-                )
-                try:
-                    alias_ids = set(
-                        target_ids or {str(target["id"])}
-                    )
-                    alias_map = {
-                        target_id: [
-                            str(alias)
-                            for alias in (
-                                target_by_id[target_id].get("movie_aliases")
-                                or [target_by_id[target_id].get("label", "")]
-                            )
-                            if str(alias).strip()
-                        ]
-                        for target_id in alias_ids
-                        if target_id in target_by_id
-                    }
-                    fallback_data = legacy_browser.fetch_text_fallback(
-                        str(target["theater_code"]),
-                        page_site_name(target),
-                        play_ymd,
-                        target_alias_map=alias_map,
-                    )
-                    page_cache[key] = {
-                        "mode": "fallback",
-                        "data": fallback_data,
-                    }
-                    page_results[page_id] = {
-                        "ok": True,
-                        "degraded": True,
-                        "source_mode": "text_fallback",
-                        "public_primary_failed": True,
-                        "theater_name": target["theater_name"],
-                        "play_ymd": play_ymd,
-                        "error": (
-                            f"제3자 구조화 실패: {public_message}; "
-                            f"CGV 공식 구조화 실패 후 보조 감지 사용: "
-                            f"{primary_message}"
-                        ),
-                    }
-                    print(
-                        f"[{target['theater_name']}] {play_ymd} "
-                        "CGV 보조 감지로 확인 계속"
-                    )
-                except RuntimeError as fallback_exc:
-                    fallback_message = summarize_cgv_error(fallback_exc)
-                    local_message = (
-                        f"제3자 구조화 실패: {public_message}; "
-                        f"CGV 구조화 실패: {primary_message}; "
-                        f"보조 감지도 실패: {fallback_message}"
-                    )
-
-                    if not is_access_restriction_error(
-                        primary_message, fallback_message
-                    ):
-                        try:
-                            cloudflare_text = fetch_cloudflare_browser_text(
-                                str(target["theater_code"]),
-                                page_site_name(target),
-                                play_ymd,
-                                timeout=max(timeout + 10, 25),
-                            )
-                            page_cache[key] = {
-                                "mode": "fallback",
-                                "data": {
-                                    "body": cloudflare_text,
-                                    "regions": {},
-                                },
-                            }
-                            page_results[page_id] = {
-                                "ok": True,
-                                "degraded": True,
-                                "source_mode": "cloudflare_fallback",
-                                "public_primary_failed": True,
-                                "theater_name": target["theater_name"],
-                                "play_ymd": play_ymd,
-                                "error": (
-                                    f"{local_message}; "
-                                    "Cloudflare Browser Run 비상 확인 사용"
-                                ),
-                            }
-                        except RuntimeError as cloudflare_exc:
-                            message = (
-                                f"{local_message}; "
-                                "Cloudflare 비상 확인도 실패: "
-                                f"{summarize_cgv_error(cloudflare_exc)}"
-                            )
-                            page_cache[key] = None
-                            page_results[page_id] = {
-                                "ok": False,
-                                "source_mode": "failed",
-                                "theater_name": target["theater_name"],
-                                "play_ymd": play_ymd,
-                                "error": message,
-                            }
-                    else:
-                        message = (
-                            f"{local_message}; "
-                            "명시적 접근 제한이므로 Cloudflare 비상 경로는 "
-                            "우회 용도로 사용하지 않음"
-                        )
-                        page_cache[key] = None
-                        page_results[page_id] = {
-                            "ok": False,
-                            "source_mode": "failed",
-                            "theater_name": target["theater_name"],
-                            "play_ymd": play_ymd,
-                            "error": message,
-                        }
-
-            return page_cache[key]
+            page_results[page_id] = {
+                "ok": False, "source_mode": "failed",
+                "theater_name": target["theater_name"], "play_ymd": play_ymd,
+                "error": (
+                    f"주 공급자 실패: {public_message}; "
+                    f"독립 공급자: {independent.get('error') or '해당 날짜 미게시'}; "
+                    "공식 직접 수집 미확정 또는 비활성화; 기존 공식 API/텍스트/Cloudflare 재시도 없음"
+                ),
+            }
+            print(f"[{site_no}] {play_ymd} 실제 수집 실패 · {page_results[page_id]['error']}")
+            return None
 
         def deliver_found():
             if merge_emergency_seen_from_worker(state):
                 save_state(state)
-                write_runtime_status(
-                    build_runtime_snapshot(
-                        config, state, targets, now, page_results, found=found
-                    )
-                )
+                write_runtime_status(run_snapshot())
                 print(
                     "Cloudflare 비상 감시 알림 키를 seen에 합쳤습니다 · "
                     "GitHub 복구 뒤 중복 알림 방지"
@@ -4866,8 +4758,7 @@ def run_checker(force_all: bool = False):
                 # Save each confirmed HTTP delivery immediately. If a later
                 # message fails, the always-run workflow state save retains this.
                 save_state(state)
-                write_runtime_status(build_runtime_snapshot(
-                    config, state, targets, now, page_results, found=found))
+                write_runtime_status(run_snapshot())
 
             # Only per-message confirmed receipts can add seen; a reservation is not a receipt.
             send_discord_embeds(embeds, on_delivered=persist_delivered_embed, journal=journal)
@@ -5041,13 +4932,7 @@ def run_checker(force_all: bool = False):
         if health_changed:
             save_state(state)
 
-        runtime = build_runtime_snapshot(config, state, targets, now, page_results, found=found)
-        runtime["verified_feed"] = {
-            "configured": verified_feed_enabled(),
-            "sites": {site: {k: v for k, v in feed.items() if k not in {"rows", "complete_dates"}}
-                      for site, feed in verified_feed_cache.items()},
-        }
-        write_runtime_status(runtime)
+        write_runtime_status(run_snapshot())
 
         deliver_found()
         if early_delivery_error is not None:
