@@ -1,0 +1,32 @@
+name: CGV official public policy qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cgv-official-policy-qualification.yml"
+      - "official_source_policy.py"
+      - "test_official_source_policy.py"
+permissions:
+  contents: read
+jobs:
+  official-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip -q install requests==2.32.5
+      - name: Verify refusal and policy handling offline
+        run: python -m unittest -v test_official_source_policy
+      - name: Read actual official policy once, no schedule requests
+        run: python official_source_policy.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cgv-official-policy-result
+          path: official-policy-result.json
+          retention-days: 14
+          if-no-files-found: warn
