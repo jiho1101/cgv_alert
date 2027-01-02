@@ -24100,24 +24100,8 @@
       },
       "0128|20270104": {
         "date": "20270104",
-        "failed_or_unconfirmed_observations": 1424,
+        "failed_or_unconfirmed_observations": 1425,
         "history": [
-          {
-            "added_keys": [],
-            "added_session_count": 0,
-            "at": "2027-01-02T23:50:45.087583+09:00",
-            "bookable_seat_rows": 0,
-            "date": "20270104",
-            "event": "unconfirmed",
-            "first_publication_rows": 0,
-            "http_status": null,
-            "observation_state": "unknown",
-            "official_publication_time_known": false,
-            "reason": "supplier_retired",
-            "recovered_after_unconfirmed": false,
-            "rejected_rows": 0,
-            "validated_rows": 0
-          },
           {
             "added_keys": [],
             "added_session_count": 0,
@@ -24421,17 +24405,33 @@
             "recovered_after_unconfirmed": false,
             "rejected_rows": 0,
             "validated_rows": 0
+          },
+          {
+            "added_keys": [],
+            "added_session_count": 0,
+            "at": "2027-01-03T01:30:43.678474+09:00",
+            "bookable_seat_rows": 0,
+            "date": "20270104",
+            "event": "unconfirmed",
+            "first_publication_rows": 0,
+            "http_status": null,
+            "observation_state": "unknown",
+            "official_publication_time_known": false,
+            "reason": "supplier_retired",
+            "recovered_after_unconfirmed": false,
+            "rejected_rows": 0,
+            "validated_rows": 0
           }
         ],
-        "last_attempt_at": "2027-01-03T01:25:44.915919+09:00",
+        "last_attempt_at": "2027-01-03T01:30:43.678474+09:00",
         "last_observation_state": "unknown",
-        "last_run_id": "53324415452:1",
+        "last_run_id": "53325012013:1",
         "last_status": null,
-        "last_unconfirmed_at": "2027-01-03T01:25:44.915919+09:00",
+        "last_unconfirmed_at": "2027-01-03T01:30:43.678474+09:00",
         "latest": {
           "added_keys": [],
           "added_session_count": 0,
-          "at": "2027-01-03T01:25:44.915919+09:00",
+          "at": "2027-01-03T01:30:43.678474+09:00",
           "bookable_seat_rows": 0,
           "date": "20270104",
           "event": "unconfirmed",
@@ -25730,8 +25730,8 @@
     }
   },
   "production_shadow": {
-    "at": "2027-01-03T01:00:43.902158+09:00",
-    "slot": 999392
+    "at": "2027-01-03T01:30:43.678474+09:00",
+    "slot": 999393
   },
   "public_api_guard": {
     "backoff_reason": null,
